@@ -32,6 +32,7 @@ jobs:
         run: |
           npm install --no-save playwright@1.48.2
           node tests/smoke.js
+          node tests/neowake.js
       - name: Web-Dateien vorbereiten
         run: |
           mkdir -p www && cp index.html www/index.html

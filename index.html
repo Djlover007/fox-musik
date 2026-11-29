@@ -1420,7 +1420,7 @@ function emptyHTML(){
 }
 function tracksHTML(){
   var all=sortedSongs();
-  if(!all.length)return emptyHTML();
+  if(!all.length&&!q)return emptyHTML();
   var list=all;
   if(q){var t=q.toLowerCase();list=all.filter(function(s){return (s.title+' '+s.artist+' '+s.album).toLowerCase().indexOf(t)>-1;});}
   var nwPart='';
