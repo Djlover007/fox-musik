@@ -25,10 +25,33 @@ public class RadioProxy {
     static final Map<String, String> FINAL = new ConcurrentHashMap<String, String>();
     // Wann der Titel zuletzt wirklich vom Sender kam (damit ein alter Titel nicht ewig als aktuell gilt)
     static final Map<String, Long> NOWT = new ConcurrentHashMap<String, Long>();
+    // Wie viele Verbindungen gerade Titel von diesem Sender mitlesen (Aufnahme, Zurueckspulen, Abfrage)
+    private static final Map<String, Integer> ACTIVE = new HashMap<String, Integer>();
+
+    static void active(String key, int d) {
+        synchronized (ACTIVE) {
+            int n = (ACTIVE.containsKey(key) ? ACTIVE.get(key) : 0) + d;
+            if (n <= 0) {
+                ACTIVE.remove(key);
+            } else {
+                ACTIVE.put(key, n);
+            }
+        }
+    }
+
+    static boolean isActive(String key) {
+        synchronized (ACTIVE) {
+            return ACTIVE.containsKey(key);
+        }
+    }
 
     // Holt alle 15 Sekunden kurz den aktuellen Liedtitel (liest nur bis zum ersten Metadaten-Block).
     static void refresh(final String url) {
         if (url == null || url.isEmpty()) {
+            return;
+        }
+        // Liest schon eine Aufnahme oder der Zurueckspul-Puffer mit, kommt der Titel von dort: keine zweite Verbindung
+        if (isActive(url)) {
             return;
         }
         Long last = LAST.get(url);
@@ -221,6 +244,20 @@ public class RadioProxy {
             this.metaint = metaint;
             this.key = key;
             this.until = metaint;
+            active(key, 1);
+        }
+
+        private boolean closed = false;
+
+        @Override
+        public void close() throws IOException {
+            synchronized (this) {
+                if (!closed) {
+                    closed = true;
+                    active(key, -1);
+                }
+            }
+            super.close();
         }
 
         private void readMeta() throws IOException {

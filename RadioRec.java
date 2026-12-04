@@ -250,50 +250,90 @@ public class RadioRec {
         void done(int part, long bytes) throws Exception;
     }
 
-    // Kern des Aufteilens: liest die Aufnahme einmal durch und wechselt an jeder Schnittstelle die Zieldatei.
-    // Getrennt wird am naechsten vollstaendigen Ton-Paket nach der Schnittstelle, damit kein Teil knackt.
-    static void splitStream(InputStream in, long[] cuts, boolean aac, boolean ogg, Sink sink) throws Exception {
+    // Kern des Aufteilens: liest die Aufnahme einmal durch. Teil k umfasst die Bytes starts[k] bis ends[k];
+    // was dazwischen liegt (kurze Schnipsel, Ansagen, Jingles), wird verworfen. Jeder Schnitt erfolgt am
+    // naechsten vollstaendigen Ton-Paket, damit kein Teil knackt.
+    static void splitStream(InputStream in, long[] starts, long[] ends, boolean aac, boolean ogg, Sink sink) throws Exception {
+        int n = starts.length;
+        // Ereignisse: an Position p wechselt der Zustand (Teil-Nummer oder -1 = verwerfen)
+        java.util.ArrayList<long[]> ev = new java.util.ArrayList<long[]>();
+        int state = starts.length > 0 && starts[0] <= 0 ? 0 : -1;
+        if (state < 0 && n > 0) {
+            ev.add(new long[]{starts[0], 0});
+        }
+        for (int k = 0; k < n; k++) {
+            boolean joined = k + 1 < n && ends[k] >= starts[k + 1];
+            if (joined) {
+                ev.add(new long[]{starts[k + 1], k + 1});
+            } else if (ends[k] < Long.MAX_VALUE) {
+                ev.add(new long[]{ends[k], -1});
+                if (k + 1 < n) {
+                    ev.add(new long[]{starts[k + 1], k + 1});
+                }
+            }
+        }
         byte[] buf = new byte[32768];
+        // Vorausgelesene Bytes nach einem Schnitt werden zurueckgelegt und gehoeren dann zum naechsten Abschnitt
+        java.io.PushbackInputStream pin = new java.io.PushbackInputStream(in, 16384);
+        in = pin;
         long pos = 0, partBytes = 0;
-        int part = 0;
-        OutputStream os = sink.open(0);
+        OutputStream os = state >= 0 ? sink.open(state) : null;
+        boolean eof = false;
         try {
-            while (true) {
-                long next = part + 1 < cuts.length ? cuts[part + 1] : Long.MAX_VALUE;
-                if (next <= pos) {
-                    int n = readFully(in, buf, 16384);
-                    if (n <= 0) {
+            for (long[] e : ev) {
+                while (pos < e[0]) {
+                    int r = in.read(buf, 0, (int) Math.min(buf.length, e[0] - pos));
+                    if (r <= 0) {
+                        eof = true;
                         break;
                     }
-                    int off = ogg ? 0 : syncOffset(buf, n, aac);
+                    if (os != null) {
+                        os.write(buf, 0, r);
+                        partBytes += r;
+                    }
+                    pos += r;
+                }
+                if (eof) {
+                    break;
+                }
+                int r = readFully(in, buf, 16384);
+                if (r <= 0) {
+                    eof = true;
+                    break;
+                }
+                int off = ogg ? 0 : syncOffset(buf, r, aac);
+                if (os != null) {
                     os.write(buf, 0, off);
                     partBytes += off;
                     os.close();
                     os = null;
-                    sink.done(part, partBytes);
-                    part++;
-                    os = sink.open(part);
-                    os.write(buf, off, n - off);
-                    partBytes = n - off;
-                    pos += n;
-                    continue;
+                    sink.done(state, partBytes);
                 }
-                int n = in.read(buf, 0, (int) Math.min(buf.length, next - pos));
-                if (n <= 0) {
-                    break;
+                pin.unread(buf, off, r - off);
+                pos += off;
+                state = (int) e[1];
+                partBytes = 0;
+                if (state >= 0) {
+                    os = sink.open(state);
                 }
-                os.write(buf, 0, n);
-                pos += n;
-                partBytes += n;
             }
-            os.close();
-            os = null;
-            sink.done(part, partBytes);
+            if (!eof && os != null) {
+                int r;
+                while ((r = in.read(buf)) > 0) {
+                    os.write(buf, 0, r);
+                    partBytes += r;
+                }
+            }
+            if (os != null) {
+                os.close();
+                os = null;
+                sink.done(state, partBytes);
+            }
         } finally {
             if (os != null) {
                 try {
                     os.close();
-                } catch (Exception e) {
+                } catch (Exception ignore) {
                     // ignore
                 }
             }
@@ -301,7 +341,7 @@ public class RadioRec {
     }
 
     // Ergebnis je Teil: {Dateiname, Bytes}
-    static java.util.List<String[]> split(final Context ctx, String file, long[] cuts, final String[] names) throws Exception {
+    static java.util.List<String[]> split(final Context ctx, String file, long[] starts, long[] ends, final String[] names) throws Exception {
         final java.util.List<String[]> out = new java.util.ArrayList<String[]>();
         int dot = file.lastIndexOf('.');
         final String ext = dot > 0 ? file.substring(dot + 1).toLowerCase(Locale.ROOT) : "mp3";
@@ -319,7 +359,7 @@ public class RadioRec {
         final Uri[] item = new Uri[1];
         final String[] curName = new String[1];
         try {
-            splitStream(in, cuts, ext.equals("aac"), ext.equals("ogg"), new Sink() {
+            splitStream(in, starts, ends, ext.equals("aac"), ext.equals("ogg"), new Sink() {
                 @Override
                 public OutputStream open(int part) throws Exception {
                     String nm = names[part].replaceAll("[\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").trim();

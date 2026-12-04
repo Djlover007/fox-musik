@@ -940,7 +940,10 @@ public class UpdatePlugin extends Plugin {
     @PluginMethod
     public void radioNow(PluginCall call) {
         String ru = call.getString("url", "");
-        RadioProxy.refresh(ru);
+        // peek=false: nur den bekannten Titel liefern, keine eigene Abfrage beim Sender (spart Daten und Akku)
+        if (!Boolean.FALSE.equals(call.getBoolean("peek", true))) {
+            RadioProxy.refresh(ru);
+        }
         String t = RadioProxy.NOW.get(ru);
         JSObject o = new JSObject();
         o.put("title", t == null ? "" : t);
@@ -1337,18 +1340,20 @@ public class UpdatePlugin extends Plugin {
         new Thread(() -> {
             try {
                 int n = parts == null ? 0 : parts.length();
-                if (n < 2) {
+                if (n < 1) {
                     call.reject("Nichts aufzuteilen");
                     return;
                 }
-                long[] cuts = new long[n];
+                long[] starts = new long[n];
+                long[] ends = new long[n];
                 String[] names = new String[n];
                 for (int i = 0; i < n; i++) {
                     org.json.JSONObject o = parts.getJSONObject(i);
-                    cuts[i] = o.optLong("b", 0);
+                    starts[i] = o.optLong("b", 0);
+                    ends[i] = o.optLong("e", Long.MAX_VALUE);
                     names[i] = o.optString("name", "Titel " + (i + 1));
                 }
-                java.util.List<String[]> res = RadioRec.split(ctx, file, cuts, names);
+                java.util.List<String[]> res = RadioRec.split(ctx, file, starts, ends, names);
                 com.getcapacitor.JSArray arr = new com.getcapacitor.JSArray();
                 for (String[] r : res) {
                     JSObject x = new JSObject();
