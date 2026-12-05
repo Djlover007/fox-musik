@@ -2139,8 +2139,11 @@ window.rdIconFail=function(img,uuid){
   var st=rdFind(uuid);if(!st)return;
   if(state.rdIcons[uuid]&&state.rdIcons[uuid]===img.getAttribute('src')){delete state.rdIcons[uuid];}
   img.style.display='none';var p=img.parentNode;if(p)p.classList.add('rdnone');
+  // Höchstens zweimal neu suchen: Lädt auch das neue Bild nicht (z. B. offline), sonst endlose Abfragen
+  rdIconFails[uuid]=(rdIconFails[uuid]||0)+1;if(rdIconFails[uuid]>2)return;
   delete rdIconTried[uuid];st._retry=1;st.favicon='';rdIconWant(st);
 };
+var rdIconFails={};
 window.rdIconLoad=function(img,uuid){
   var p=img.parentNode;if(p)p.classList.remove('rdnone');
   if(img.naturalWidth&&img.naturalWidth<64&&!state.rdIcons[uuid]){var st=rdFind(uuid);if(st){st._small=1;rdIconWant(st);}}
@@ -2342,6 +2345,78 @@ async function rdAbcNow(fin){
   if(!known)rdAbc[mount]=false;
   return '';
 }
+/* Radioplayer: Titel direkt von den Sendern. Viele deutsche Sender (z. B. Absolut Radio) melden ihre Lieder dort,
+   auch wenn ihr Stream selbst keinen Titel mitschickt. Kleine Antworten, deshalb sparsam. */
+var RP_BASE='https://core-search.radioplayer.cloud/276/qp/v4/', rpFeed={}, rpBusy={}, rpFail={};
+function rpJson(x){x=String(x||'').trim();if(x.charAt(0)!=='{'&&x.charAt(0)!=='['){var a=x.indexOf('('),b=x.lastIndexOf(')');if(a<0||b<a)throw new Error('Antwort unlesbar');x=x.slice(a+1,b);}return JSON.parse(x);}
+function rpVals(v){return Array.isArray(v)?v:(v&&typeof v==='object'?Object.keys(v).map(function(k){return v[k];}):[]);}
+// Nur bei gleichem Namen zuordnen, sonst bekäme z. B. „Klassik Radio Healing“ die Titel von „Klassik Radio“
+function rpNorm(x){return String(x||'').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(aac\+?|mp3|ogg|opus|hq|lq|stream|webradio|livestream|\d+\s*(k|kbit|kbps|kb\/s))\b/g,' ').replace(/[^a-z0-9äöüß]+/g,'');}
+// Stream-Adresse vergleichbar machen: Domain + erster Pfadteil, z. B. absolutradio.de/absolut-relax
+function rpUrlKey(u){var m=String(u||'').toLowerCase().match(/^[a-z]+:\/\/([^\/?#]+)(\/[^?#]*)?/);if(!m)return '';var host=m[1].split(':')[0].split('.'), seg=(m[2]||'').split('/').filter(Boolean)[0]||'';return seg?host.slice(-2).join('.')+'/'+seg:'';}
+function rpPick(name,list){var n=rpNorm(name);if(n.length<3)return null;for(var i=0;i<list.length;i++)if(rpNorm(list[i].n)===n)return list[i];return null;}
+async function rpIdFor(s){
+  var P=UPDP();if(!P||!P.neowakeFetch)return '';
+  var k=rdHistKey(s), m=state.rdRp[k];
+  if(m&&m.id)return m.id;
+  if(m&&Date.now()-m.at<7*864e5)return '';          // nicht dabei: erst in einer Woche wieder suchen
+  if(rpBusy[k]||Date.now()-(rpFail[k]||0)<300000)return '';
+  rpBusy[k]=1;
+  try{
+    var q=String(s.title||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim();
+    var r=await P.neowakeFetch({url:RP_BASE+'search?query='+encodeURIComponent(q),cookies:false});
+    if(!r||r.status!==200||!r.text)throw new Error('Status '+(r&&r.status));
+    var j=rpJson(r.text), list=[];
+    rpVals(j.results).forEach(function(g){rpVals(g&&g.results).forEach(function(x){if(x&&x.type==='SI'&&/^\d+$/.test(String(x.rpId||'')))list.push({id:String(x.rpId),n:x.serviceName||x.name||''});});});
+    var b=rpPick(s.title,list);
+    // Ähnlicher Name (z. B. „Absolut TOP“ und „Absolut TOP 2000er“): nur nehmen, wenn der Sender dort denselben Stream angibt
+    var key=rpUrlKey(s.url), n=rpNorm(s.title);
+    if(!b&&key&&n.length>=5){
+      var seen={}, fz=list.filter(function(x){var c=rpNorm(x.n);if(seen[x.id]||c.length<5)return false;seen[x.id]=1;return c.indexOf(n)===0||n.indexOf(c)===0;}).slice(0,3);
+      for(var i=0;i<fz.length&&!b;i++){
+        try{var sv=await P.neowakeFetch({url:'https://mapi.radioplayer.cloud/api/de/public/service/'+fz[i].id,cookies:false});
+          if(sv&&sv.status===200&&sv.text&&rpVals(rpJson(sv.text).streams).some(function(z){return z&&rpUrlKey(z.url)===key;}))b=fz[i];}catch(e){}
+      }
+    }
+    state.rdRp[k]={id:b?b.id:'',at:Date.now()};saveState();
+    if(b)diag('Radio','Radioplayer: '+s.title+' = Sender '+b.id);
+    return b?b.id:'';
+  }catch(e){rpFail[k]=Date.now();return '';}
+  finally{delete rpBusy[k];}
+}
+function rpTitle(x){return x&&x.song===true&&x.name?(x.artistName?String(x.artistName).trim()+' - ':'')+String(x.name).trim():'';}
+function rpCover(x,t){var img=String((x&&x.imageUrl)||'');if(t&&/\/coverArt\//.test(img)){var k=t.toLowerCase();rdCovCache[k]=img;rdCovBig[k]=img;}}
+async function rpNow(s){
+  var id=await rpIdFor(s);if(!id)return {t:'',info:''};
+  var P=UPDP(), f=rpFeed[id];
+  if(!f||Date.now()>=f.due){
+    f=rpFeed[id]={due:Date.now()+30000,now:null,prev:[],err:''};
+    try{
+      var r=await P.neowakeFetch({url:RP_BASE+'events?rpId='+id,cookies:false});
+      if(!r||r.status!==200||!r.text)throw new Error('Status '+(r&&r.status));
+      var j=rpJson(r.text), res=j.results||{}, pn=+j.pollNext;
+      f.now=res.now||null;f.prev=rpVals(res.previous);
+      f.due=Date.now()+(isFinite(pn)&&pn>0?Math.min(300000,Math.max(12000,pn)):30000);
+      var st=+(f.now&&f.now.stopTime);if(st>1e9)f.due=Math.max(Date.now()+12000,Math.min(f.due,st*1000+3000));
+    }catch(e){f.err=spMsg(e);f.due=Date.now()+60000;}
+  }
+  var x=f.now, t=rpTitle(x);
+  if(!t)return {t:'',info:f.err?'Fehler: '+f.err:'gerade kein Lied (Sender '+id+')'};
+  var stop=+x.stopTime;if(stop>1e9&&Date.now()/1000>stop+30)return {t:'',info:'Lied vorbei, warte auf das nächste'};
+  rpCover(x,t);
+  return {t:t,info:t};
+}
+// Was vorher lief, laut Sender (neuestes zuerst)
+function rpHist(s){
+  var m=state.rdRp[rdHistKey(s)], f=m&&m.id&&rpFeed[m.id];if(!f)return [];
+  var out=[], seen={};
+  [f.now].concat(f.prev.slice().reverse()).forEach(function(x,i){
+    var t=rpTitle(x);if(!t)return;var key=(x.startTime||'')+'|'+t;if(seen[key])return;seen[key]=1;
+    rpCover(x,t);var st=+x.startTime;
+    out.push({t:t,now:i===0,time:i===0?'läuft':(st>1e9?new Date(st*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'')});
+  });
+  return out;
+}
 function rdHistKey(s){return (s.radio&&s.radio.uuid)||s.id;}
 function rdHistAdd(s,t){
   var k=rdHistKey(s), l=state.rdHist[k]||(state.rdHist[k]=[]);
@@ -2410,17 +2485,21 @@ function rdNowTick(){
   rdTickT=Date.now();
   var P=UPDP();if(!P||!P.radioNow)return;var s=cur;
   // Eigene Abfrage beim Sender nur, wenn keine andere Quelle den Titel liefert
-  var streamOn=tsOn||(recOn&&recUrl===s.url), alt=!!orbSlug(s)||rdDiag.src==='Anbieter';
-  var peek=!streamOn&&!alt&&Date.now()-rdPeekT>(vis&&!audio.paused?15000:60000);
+  // Andere Quelle bekannt oder hat zuletzt geliefert: keine eigene Verbindung. Liefert sie nichts, doch beim Sender nachsehen
+  var streamOn=tsOn||(recOn&&recUrl===s.url), rpm=state.rdRp[rdHistKey(s)];
+  var altKnown=/streamabc\.net\//i.test(s.url||'')||!!orbSlug(s)||!!(rpm&&rpm.id);
+  var altOk=rdDiag.k===s.id?/^(Anbieter|Radioplayer|Playlist-Seite)$/.test(rdDiag.src||''):altKnown;
+  var peek=!streamOn&&!altOk&&Date.now()-rdPeekT>(vis&&!audio.paused?15000:60000);
   if(peek)rdPeekT=Date.now();
   P.radioNow({url:cur.url,peek:peek}).then(async function(r){
     if(s!==cur)return;
     var fin=String((r&&r.final)||''), t='', src='', slug=orbSlug(s);
     var icy=String((r&&r.title)||'').trim(), age=(r&&typeof r.age==='number')?r.age:-1, rec=recOn&&recUrl===s.url;
     var icyOk=!!icy&&!rdJunk(icy,s.title);
-    rdDiag={icy:icy,age:age,fin:fin.replace(/^https?:\/\//,'').split('?')[0],slug:slug,abc:'',orb:rdDiag.orb||'',orbErr:rdDiag.orbErr||''};
+    rdDiag={k:s.id,icy:icy,age:age,fin:fin.replace(/^https?:\/\//,'').split('?')[0],slug:slug,abc:'',rp:'',orb:rdDiag.orb||'',orbErr:rdDiag.orbErr||''};
     if(rec&&icyOk){t=icy;src='Stream (Aufnahme)';}
     if(!t&&(/streamabc\.net\//i.test(fin)||/streamabc\.net\//i.test(s.url))){t=await rdAbcNow(/streamabc\.net\//i.test(fin)?fin:s.url);if(s!==cur)return;rdDiag.abc=t||'nichts';if(t)src='Anbieter';}
+    if(!t){var rp=await rpNow(s);if(s!==cur)return;rdDiag.rp=rp.info;if(rp.t){t=rp.t;src='Radioplayer';}}
     if(!t&&slug){
       if(Date.now()-orbNowT>40000){orbNowT=Date.now();try{var ol=await orbLoad(slug,0);orbNowTitle=orbPickNow(ol,s.title);rdDiag.orb=orbNowTitle||('kein aktueller Eintrag ('+((ol[0]&&ol[0].time)||'?')+')');rdDiag.orbErr='';}catch(e){rdDiag.orbErr=spMsg(e);}if(s!==cur)return;}
       t=orbNowTitle;if(t)src='Playlist-Seite';
@@ -2434,11 +2513,11 @@ function rdDiagHTML(){
   var d=rdDiag||{};
   return '<div class="sec"><h3>Diagnose Titelanzeige</h3></div><p class="nw-sub" style="margin:0 2px;line-height:1.6">'+
     'Quelle gerade: <b>'+esc(d.src||'–')+'</b><br>Stream-Titel: '+esc(d.icy||'leer')+(d.age>=0?' (vor '+d.age+' s)':'')+
-    '<br>Anbieter-Schnittstelle: '+esc(d.abc||'nicht zuständig')+'<br>Playlist-Seite: '+esc(d.slug?(d.orbErr?'Fehler: '+d.orbErr:(d.orb||'noch nicht abgefragt')):'nicht verknüpft')+
+    '<br>Anbieter-Schnittstelle: '+esc(d.abc||'nicht zuständig')+'<br>Radioplayer: '+esc(d.rp||'nicht dabei')+'<br>Playlist-Seite: '+esc(d.slug?(d.orbErr?'Fehler: '+d.orbErr:(d.orb||'noch nicht abgefragt')):'nicht verknüpft')+
     '<br>Adresse: '+esc(d.fin||'unbekannt')+(d.err?'<br>Fehler: '+esc(d.err):'')+'</p>';
 }
 /* Playlist des Senders von onlineradiobox.com (heute und die letzten 6 Tage) */
-var ORB_KNOWN=[[/^(?=.*klassik)(?=.*healing)/i,'de/klassikhealing'],[/absolut[\s-]*relax/i,'de/absolutrelax']];
+var ORB_KNOWN=[[/^(?=.*klassik)(?=.*healing)/i,'de/klassikhealing']];
 var orbCache={}, orbDay=0, orbNowT=0, orbNowTitle='';
 function orbSlug(s){
   var k=rdHistKey(s);if(state.rdOrb[k]==='-')return '';if(state.rdOrb[k])return state.rdOrb[k];
@@ -2494,7 +2573,13 @@ function rdHistSheet(){
       .catch(function(e){var el=$('#orbl');if(el&&cur===st)el.innerHTML='<p class="none">Die Playlist konnte nicht geladen werden ('+esc(spMsg(e))+'). Unten siehst du, was die App selbst gemerkt hat.</p>'+rdOwnHist(st);});
     return;
   }
+  var rph=rpHist(st);
+  if(rph.length){
+    h='<div class="shead"><div class="rt"><b>Playlist des Senders</b><small>'+esc(st.title)+'</small></div></div>'+rdHistRows(rph)+
+      '<p class="nw-sub" style="margin:10px 2px 0">Quelle: Radioplayer (Angaben des Senders) · Tippe auf einen Titel, um ihn zu merken.</p><div class="sec"><h3>Von der App gemerkt</h3></div>';
+  }
   h+=rdOwnHist(st);
+  if(rph.length){openSheet(h+rdDiagHTML());rdHistCovers();return;}
   h+='<div class="sform"><p>Viele Sender haben auf onlineradiobox.com eine vollständige Playlist. Öffne dort die Seite deines Senders, tippe auf „Playlist“ und füge den Link hier ein.</p><input id="orbin" placeholder="https://onlineradiobox.com/de/…/playlist/" autocomplete="off" aria-label="Playlist-Link"><button class="btn" data-sa="orbsave">Playlist verknüpfen</button></div>'+rdDiagHTML();
   openSheet(h);rdHistCovers();
 }
@@ -3263,7 +3348,7 @@ function diagReport(note){
   if(cur){
     L.push('Läuft: '+(cur.live?'Radio':cur.device?'Datei':cur.url?'Stream':'App')+' „'+cur.title+'“'+(cur.path?' ('+cur.path.split('/').slice(-2).join('/')+')':'')+(cur.live?' '+String(cur.url||'').split('?')[0]:'')+' · '+(audio.paused?'pausiert':'spielt')+' bei '+fmt(audio.currentTime||0)+(isFinite(audio.duration)?' von '+fmt(audio.duration):'')+(audio.error?' · Fehler '+audio.error.code:'')+' · Lautstärke '+Math.round((audio.volume||0)*100)+' %');
     var lv=state.lnMap[lnKey(cur)];if(!cur.live&&lv!==undefined)L.push('Gemessene Lautheit: '+lv+' LUFS');
-    if(cur.live)L.push('Radio-Titel: Quelle '+(rdDiag.src||'–')+', Stream „'+(rdDiag.icy||'')+'“, Anbieter '+(rdDiag.abc||'–')+', Playlist '+(rdDiag.orbErr?'Fehler '+rdDiag.orbErr:(rdDiag.orb||'–')));
+    if(cur.live)L.push('Radio-Titel: Quelle '+(rdDiag.src||'–')+', Stream „'+(rdDiag.icy||'')+'“, Anbieter '+(rdDiag.abc||'–')+', Radioplayer '+(rdDiag.rp||'–')+', Playlist '+(rdDiag.orbErr?'Fehler '+rdDiag.orbErr:(rdDiag.orb||'–')));
   }
   L.push('','Letzte App-Meldungen (älteste zuerst):');
   return L.concat(diagL.slice(-150)).join('\n');
@@ -5327,7 +5412,7 @@ render();
     if(saved){
       state.playlists=saved.playlists||[];state.favs=saved.favs||[];
       state.shuffle=!!saved.shuffle;state.repeat=saved.repeat||0;state.hidden=saved.hidden||[];
-      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
+      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdRp=saved.rdRp||{};state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
     }
   }catch(e){db=null;toast('Speichern ist hier nicht möglich. Titel bleiben nur bis zum Schließen erhalten.');}
   ready=true;
