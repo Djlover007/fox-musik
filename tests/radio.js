@@ -1,6 +1,8 @@
 // Test der Radio-Titelanzeige über Radioplayer (Angaben der Sender). Die App läuft wie auf dem Handy,
 // alle Antworten von außen sind nachgebaut. Schlägt ein Schritt fehl, bricht der Build ab.
 const path = require('path');
+const fs = require('fs');
+const mp3 = fs.readFileSync(path.join(__dirname, 'fixtures', 'radio-32k.mp3'));
 const { chromium } = require('playwright');
 
 // 40 Sekunden leiser Ton als WAV: genug, damit das "Radio" läuft
@@ -20,13 +22,21 @@ for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(800 * Math.sin(i / 5)), 
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   // Die Sender-Streams kommen als WAV aus dem Test, alles andere aus dem Netz wird abgewiesen
-  await p.route(/^https?:\/\//, (r) => (/(\.radio\.test|live-sm\.absolutradio\.de)\//.test(r.request().url()) ? r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }) : r.abort()));
+  await p.route(/^https?:\/\//, (r) => {
+    const u = r.request().url();
+    if (/fixture\.mp3/.test(u)) return r.fulfill({ status: 200, contentType: 'audio/mpeg', body: mp3, headers: { 'access-control-allow-origin': '*' } });
+    if (/(\.radio\.test|live-sm\.absolutradio\.de)\//.test(u)) return r.fulfill({ status: 200, contentType: 'audio/wav', body: wav });
+    return r.abort();
+  });
   let step = '';
   const ok = (name) => console.log('  ok  ' + name);
   const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   try {
     await p.addInitScript(() => {
-      window.__cbs = []; window.__rn = []; window.__fx = [];
+      window.__cbs = []; window.__rn = []; window.__fx = []; window.__ts = {};
+      // Zurückspul-Puffer wie auf dem Handy: wächst mit 4000 Byte pro Sekunde (32 kbit/s)
+      const mp3p = fetch('https://edge12.radio.test/fixture.mp3').then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b));
+      const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
       const now = () => Math.floor(Date.now() / 1000);
       const ev = (id) => {
         const t0 = now();
@@ -45,6 +55,14 @@ for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(800 * Math.sin(i / 5)), 
       const svc = { 300: 'https://absolut-top.live-sm.absolutradio.de/absolut-top?aggregator=rp', 301: 'https://absolut-xmas.live-sm.absolutradio.de/absolut-xmas', 50: 'https://stream.klassikradio.de/live/mp3-192' };
       const upd = {
         info: async () => ({ versionCode: 999 }), audioDevice: async () => ({ name: 'Handy' }), netInfo: async () => ({ metered: false }),
+        tsStart: async (o) => { window.__ts = { url: o.url, t0: Date.now() - 20000 }; return { ok: true }; },
+        tsStop: async () => ({}),
+        tsRead: async (o) => {
+          const u = await mp3p, T = window.__ts, secs = (Date.now() - T.t0) / 1000, total = Math.min(u.length, Math.floor(secs * 4000));
+          let from = o.from; if (o.align) { while (from + 1 < total && !(u[from] === 0xff && (u[from + 1] & 0xe0) === 0xe0)) from++; }
+          const end = Math.min(total, from + (o.max || 131072));
+          return { from, data: end > from ? b64(u.subarray(from, end)) : '', total, secs, running: true, ext: total > 0 ? 'mp3' : '', error: '' };
+        },
         radioNow: async (o) => { window.__rn.push({ peek: o.peek, url: o.url }); return { title: '', age: -1, final: '' }; },
         neowakeFetch: async (o) => {
           const u = o.url; window.__fx.push(u);
@@ -64,7 +82,7 @@ for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(800 * Math.sin(i / 5)), 
       const db = await new Promise((r) => { const q = indexedDB.open('songbox'); q.onsuccess = () => r(q.result); });
       await new Promise((r) => {
         const tx = db.transaction('meta', 'readwrite');
-        tx.objectStore('meta').put({ playlists: [], favs: [], stats: {}, ts: false, fx2: true, radioFav: [
+        tx.objectStore('meta').put({ playlists: [], favs: [], stats: {}, fx2: true, radioFav: [
           { uuid: 'a1', name: 'Absolut Relax', url: 'https://edge12.radio.test/absolut-relax', bitrate: 64 },
           { uuid: 'a2', name: 'Absolut TOP', url: 'https://edge12.live-sm.absolutradio.de/absolut-top', bitrate: 64 },
           { uuid: 'a3', name: 'Klassik Radio Healing', url: 'https://stream.radio.test/healing/mp3', bitrate: 128 }] }, 'state');
@@ -105,6 +123,25 @@ for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(800 * Math.sin(i / 5)), 
     step = 'Ähnlicher Name (Absolut TOP / TOP 2000er) wird über den Stream erkannt';
     await emit('search', 'Absolut TOP');
     check(await waitMini(/Hey Ya!/, 15000), 'Kein Titel: ' + (await mini()));
+    ok(step);
+
+    step = 'Zurückspulen: −30 s, Titel passend zur Stelle, Live-Knopf';
+    await p.click('[data-act="openplayer"]').catch(() => {});
+    await p.waitForTimeout(500);
+    check(!(await p.locator('#pTs').isHidden()), 'Zurückspul-Leiste fehlt (Puffer nicht aktiv)');
+    await p.click('[data-act="tsjump"][data-v="-30"]');
+    await p.waitForTimeout(2500);
+    const lv = await p.locator('#pTsLive').innerText();
+    check(/−/.test(lv), 'Nach −30 s keine Verzögerung angezeigt: ' + lv);
+    await p.click('#pTsLive');
+    await p.waitForTimeout(2500);
+    check(/^Live$/.test((await p.locator('#pTsLive').innerText()).trim()), 'Live-Knopf springt nicht zurück: ' + (await p.locator('#pTsLive').innerText()));
+    await p.click('#pHist');
+    await p.waitForTimeout(600);
+    const dg = await p.locator('#sheet').innerText();
+    check(!/Fehler:/.test(dg) && /Quelle gerade: Radioplayer/.test(dg.replace(/\n/g, ' ')), 'Diagnose: ' + dg.slice(dg.indexOf('Diagnose')).replace(/\n+/g, ' | '));
+    await p.mouse.click(195, 20); await p.waitForTimeout(300);
+    await p.evaluate(() => { const pl = document.querySelector('#player'); if (pl) pl.classList.remove('open'); });
     ok(step);
 
     step = 'Klassik Radio Healing bekommt nicht die Titel von Klassik Radio';

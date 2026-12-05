@@ -2427,7 +2427,7 @@ function rdHistAdd(s,t){
 function rdSetNow(t){
   t=String(t||'').trim();
   if(!cur||!cur.live||!t)return;
-  if(ts&&ts.s===cur){var TL=ts.titles;if(!TL.length||TL[TL.length-1].t!==t){TL.push({b:tsLive(ts),t:t});rdHistAdd(cur,t);}var mt=tsTitleAt(ts);if(mt&&mt!==cur.nowTitle)rdShow(mt);return;}
+  if(ts&&ts.s===cur){var TL=ts.titles;if(!TL.length||TL[TL.length-1].t!==t){TL.push({b:tsHave(ts),t:t});rdHistAdd(cur,t);}var mt=tsTitleAt(ts);if(mt&&mt!==cur.nowTitle)rdShow(mt);return;}
   if(t===cur.nowTitle)return;
   rdHistAdd(cur,t);rdShow(t);
 }
@@ -3378,7 +3378,8 @@ function tsLoop(S,ms){
   },ms);
 }
 // geschätzter Live-Stand: der Puffer wächst weiter, auch wenn gerade nichts abgerufen wird
-function tsLive(T){return T.total+(T.totalAt&&T.run!==false?Math.max(0,(Date.now()-T.totalAt)/1000*T.bps):0);}
+// Wie viele Bytes der Puffer jetzt etwa hat (geschätzt zwischen zwei Abfragen)
+function tsHave(T){return T.total+(T.totalAt&&T.run!==false?Math.max(0,(Date.now()-T.totalAt)/1000*T.bps):0);}
 function tsWanted(s){return !!(state.ts!==false&&isNative()&&s&&s.live&&!tsBad[s.url]&&window.MediaSource&&!/\.m3u8|\/hls\//i.test(s.url||'')&&UPDP()&&UPDP().tsRead);}
 function tsB64(b){var bin=atob(b),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
 function sbWait(sb){return new Promise(function(res,rej){function ok(){sb.removeEventListener('updateend',ok);sb.removeEventListener('error',bad);res();}function bad(){sb.removeEventListener('updateend',ok);sb.removeEventListener('error',bad);rej(new Error('Einspeisen fehlgeschlagen'));}sb.addEventListener('updateend',ok);sb.addEventListener('error',bad);});}
@@ -3413,7 +3414,7 @@ function tsFail(T,msg){
   toast('Zurückspulen klappt bei diesem Sender nicht. Er läuft normal weiter.');
 }
 function tsPos(T){return T.base+(T.a.currentTime||0)*T.bps;}
-function tsDelay(T){return Math.max(0,(tsLive(T)-tsPos(T))/T.bps);}
+function tsDelay(T){return Math.max(0,(tsHave(T)-tsPos(T))/T.bps);}
 async function tsFeed(T){
   if(T!==ts||T.busy)return;T.busy=true;
   try{
@@ -3454,7 +3455,7 @@ async function tsFeed(T){
 function tsJump(sec){
   var T=ts;if(!T||T.s!==cur)return;
   var a=T.a, sb=T.sb, t=a.currentTime+sec;
-  var maxB=Math.max(0,tsLive(T)-3*T.bps), target=Math.max(0,Math.min(maxB,tsPos(T)+sec*T.bps));
+  var maxB=Math.max(0,tsHave(T)-3*T.bps), target=Math.max(0,Math.min(maxB,tsPos(T)+sec*T.bps));
   if(sb&&sb.buffered.length){for(var i=0;i<sb.buffered.length;i++){if(t>=sb.buffered.start(i)+0.2&&t<=sb.buffered.end(i)-0.5){a.currentTime=t;tsUi();return;}}}
   if(sec<0&&target<=0&&T.base<=0){toast('Weiter zurück geht es nicht: Der Puffer beginnt beim Einschalten des Senders.');}
   var wasPaused=a.paused, S=tsSession(T,Math.floor(target));
@@ -3824,7 +3825,7 @@ async function recToggle(){
 }
 /* Aufnahme an den Titelwechseln in einzelne Lieder aufteilen */
 // Titel, die kein Lied sind: leer oder nur der Sendername (Jingle, Ansage, Werbung, Nachrichten)
-function recJunk(t,st){
+function recPartJunk(t,st){
   var n=function(x){return String(x||'').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'');},a=n(t),s=n(st);
   if(!a)return true;
   return !!(s&&String(t).indexOf(' - ')<0&&(a===s||a.indexOf(s)>=0||s.indexOf(a)>=0));
@@ -3833,7 +3834,7 @@ function recParts(i){
   var tr=i.tracks||[], total=i.bytes||0, bps=total/(i.sec||1), pad=Math.round(bps*3), out=[];
   tr.forEach(function(x,k){
     var end=k+1<tr.length?tr[k+1].b:total, sec=bps?(end-x.b)/bps:999;
-    if(sec<40||recJunk(x.t,i.st))return;   // Jingles, Ansagen, Werbung und Reste unter 40 s fallen weg
+    if(sec<40||recPartJunk(x.t,i.st))return;   // Jingles, Ansagen, Werbung und Reste unter 40 s fallen weg
     var prev=out[out.length-1], b=k===0?0:x.b;
     // Nach etwas Weggelassenem 3 s früher anfangen: Der neue Titel wird oft erst kurz nach Liedbeginn gemeldet
     if(k>0&&!(prev&&prev.e===x.b))b=Math.max(prev?prev.e:0,tr[k-1].b,x.b-pad);

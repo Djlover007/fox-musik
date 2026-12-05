@@ -14,5 +14,14 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.java'))) {
     }
   });
 }
+// App-Code: Zwei Funktionen mit gleichem Namen überschreiben sich still. So hat „tsLive“ (Live-Knopf) die
+// gleichnamige Puffer-Rechnung ersetzt und das Radio mit „Maximum call stack size exceeded“ lahmgelegt.
+const seen = {};
+fs.readFileSync(path.join(dir, 'index.html'), 'utf8').split('\n').forEach((line, i) => {
+  const m = line.match(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/);
+  if (!m) return;
+  if (seen[m[1]]) { console.error('index.html:' + (i + 1) + ': Funktion „' + m[1] + '“ gibt es schon in Zeile ' + seen[m[1]]); bad++; }
+  else seen[m[1]] = i + 1;
+});
 if (bad) { console.error(bad + ' Stelle(n) gefunden.'); process.exit(1); }
-console.log('Nativer Code: keine Zahlen-Fallen gefunden.');
+console.log('Code: keine Zahlen-Fallen und keine doppelten Funktionsnamen gefunden.');
