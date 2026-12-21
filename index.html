@@ -1097,7 +1097,7 @@ function fxSheet(){
   h+='<div class="srow"><b>Höhen auffrischen</b><small>Ergänzt Obertöne, die bei MP3s oft fehlen. Klingt klarer und luftiger</small><div class="eqp">'+['Aus','Leicht','Stark'].map(function(t,i){return '<button class="eqc'+((f.ex||0)===i?' on':'')+'" data-sa="fxex" data-v="'+i+'">'+t+'</button>';}).join('')+'</div></div>';
   h+='<div class="srow line"><div><b>Hörprofil</b><small>'+(pr?'Angepasst an dein Gehör · getestet am '+new Date(pr.at).toLocaleDateString('de-DE'):'Ein kurzer Hörtest passt den Klang an deine Ohren an')+'</small></div>'+(pr?'<input type="checkbox" class="sw" data-set="fxprof"'+(pr.on?' checked':'')+' aria-label="Hörprofil an">':'')+'</div>';
   h+='<div class="srow"><button class="sleepbtn" data-sa="htest"><b>'+(pr?'Hörtest wiederholen':'Hörtest starten')+'</b><small>Etwa 2 Minuten · Kopfhörer aufsetzen, ruhiger Raum</small></button></div>';
-  if(isNative())h+='<div class="srow"><button class="sleepbtn" data-sa="samsungfx"><b>Klangeinstellungen des Handys</b><small>Dolby Atmos, Adapt Sound und UHQ-Upscaler stellst du bei Samsung dort ein</small></button></div>';
+  if(isNative())h+='<div class="srow"><button class="sleepbtn" data-sa="samsungfx">'+(isDesk()?'<b>Klangeinstellungen von Windows</b><small>Ausgabegerät, Raumklang und Audioverbesserungen</small>':'<b>Klangeinstellungen des Handys</b><small>Dolby Atmos, Adapt Sound und UHQ-Upscaler stellst du bei Samsung dort ein</small>')+'</button></div>';
   h+='<div class="srow"><button class="sleepbtn" data-sa="fxreset"><b>Klang zurücksetzen</b><small>Schaltet Effekte, Equalizer, Boost und Angleichen aus. Dann klingt alles wie im Original</small></button></div>';
   h+='<p class="nw-sub" style="margin:10px 2px 0">Wirkt auf deine Musik, Neowake-Titel und Podcast-Downloads, nicht auf Radio. Die Effekte merkt sich die App auch pro Kopfhörer.</p>';
   openSheet(h);
@@ -3570,6 +3570,17 @@ async function hideDir(d){
   if(view.detail&&view.detail.type==='fo')go(function(){view.detail=null;});
   toast('Ordner ausgeblendet ('+ids.length+' Titel)');
 }
+// Nur am PC: Ordner, in denen nach Musik gesucht wird
+async function deskDirsSheet(){
+  var P=UPDP();if(!P||!P.folders)return;
+  var f={};try{f=await P.folders();}catch(e){}
+  var h='<div class="shead"><div class="rt"><b>Musik-Ordner</b><small>Hier sucht Fox Musik nach Musik</small></div></div>';
+  h+='<div class="srow line"><div><b>'+esc(String(f.music||'').split('/').pop()||'Musik')+'</b><small>'+esc(f.music||'')+' · immer dabei</small></div></div>';
+  (f.extra||[]).forEach(function(d){h+='<div class="srow line"><div><b>'+esc(d.split('/').pop()||d)+'</b><small>'+esc(d)+'</small></div><button class="pill" data-sa="deskdel" data-d="'+esc(d)+'">Entfernen</button></div>';});
+  h+='<div class="srow"><button class="sleepbtn" data-sa="deskadd"><b>Ordner hinzufügen</b><small>Zum Beispiel eine zweite Festplatte oder einen USB-Stick</small></button></div>';
+  h+='<div class="srow"><button class="sleepbtn" data-sa="deskopen" data-d="'+esc(f.recordings||'')+'"><b>Radio-Aufnahmen öffnen</b><small>'+esc(f.recordings||'')+'</small></button></div>';
+  openSheet(h);
+}
 function hiddenDirsSheet(){
   var h='<div class="shead"><div class="rt"><b>Ausgeblendete Ordner</b><small>Titel aus diesen Ordnern ignoriert die App</small></div></div>';
   if(!state.hideDirs.length)h+='<p class="none">Keine Ordner ausgeblendet.</p>';
@@ -4031,7 +4042,8 @@ async function checkUpdate(manual){
     if(!r.ok)throw new Error('GitHub '+r.status);
     var j=await r.json();
     var m=String(j.tag_name||'').match(/(\d+)\s*$/), ver=m?parseInt(m[1],10):0;
-    var asset=(j.assets||[]).find(function(a){return /\.apk$/i.test(a.name);});
+    var asset=(j.assets||[]).find(function(a){return isDesk()?/setup.*\.exe$/i.test(a.name):/\.apk$/i.test(a.name);});
+    if(!asset&&isDesk()){if(manual)toast(appVer&&ver>appVer.code?'Version '+ver+' wird für Windows gerade noch gebaut. Versuch es in ein paar Minuten nochmal.':'Du hast die neueste Version ('+(appVer?appVer.code:'?')+').');return;}
     if(!asset)throw new Error('keine APK im Release');
     if(appVer&&ver>appVer.code){
       if(!upd||upd.ver!==ver)upd={ver:ver,url:asset.browser_download_url,size:asset.size,done:false,notes:null};
@@ -4767,7 +4779,7 @@ function settingsSheet(){
   h+='<div class="srow line"><div><b>Pause zwischen Titeln überspringen</b><small>Experimentell: schneidet Stille am Anfang und Ende ab</small></div><input type="checkbox" class="sw" data-set="skip"'+(state.skip?' checked':'')+' aria-label="Pause zwischen Titeln überspringen"></div>';
   if(isNative())h+='<div class="srow"><b>Radio-Aufnahmen aufteilen</b><small style="display:block;color:var(--muted);margin:2px 0 6px">Nach dem Aufnehmen automatisch in einzelne Lieder mit Titel, Interpret und Cover</small><div class="eqp">'+[[0,'Aus'],[1,'Aufteilen'],[2,'Aufteilen, Original löschen']].map(function(x){return '<button class="eqc'+(state.recSplitMode===x[0]?' on':'')+'" data-sa="recsplitmode" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div></div>';
   if(isNative())h+='<div class="srow line"><div><b>Radio zurückspulen</b><small>Pausieren und später weiterhören, bis zu 2 Stunden zurückspringen. Falls ein Sender damit hakt, hier ausschalten</small></div><input type="checkbox" class="sw" data-set="tsmode"'+(state.ts!==false?' checked':'')+' aria-label="Radio zurückspulen"></div>';
-  if(isNative())h+='<div class="srow line"><div><b>Musik über Sperrbildschirm steuern</b><small>Zeigt Titel und Tasten auch bei gesperrtem Handy</small></div><input type="checkbox" class="sw" data-set="lock"'+(state.lock?' checked':'')+' aria-label="Musik über Sperrbildschirm steuern"></div>';
+  if(isNative()&&!isDesk())h+='<div class="srow line"><div><b>Musik über Sperrbildschirm steuern</b><small>Zeigt Titel und Tasten auch bei gesperrtem Handy</small></div><input type="checkbox" class="sw" data-set="lock"'+(state.lock?' checked':'')+' aria-label="Musik über Sperrbildschirm steuern"></div>';
   h+='</section>';
   h+='<section class="sg"><h4>Klang</h4>';
   h+='<div class="srow"><button class="sleepbtn" data-sa="eq"><b>Equalizer & Lautstärke</b><small>'+(state.eq.on?esc(state.eq.p):'Equalizer aus')+(state.eq.boost?' · Boost +'+state.eq.boost+' dB':'')+'</small></button></div>';
@@ -4776,6 +4788,7 @@ function settingsSheet(){
   h+='<div class="srow"><button class="sleepbtn" data-sa="cvbatch"><b>Fehlende Cover suchen</b><small>'+(miss?miss+' Titel ohne Cover · online suchen':'Alle Titel haben ein Cover')+'</small></button></div>';
   h+='<div class="srow"><button class="sleepbtn" data-sa="dups"><b>Doppelte Titel finden</b><small>Gleiche Lieder aufspüren und aufräumen</small></button></div>';
   h+='<div class="srow"><button class="sleepbtn" data-sa="lyrbatch"><b>Liedtexte offline speichern</b><small>'+(lyrRun?'Läuft gerade …':'Für alle Titel laden, damit sie ohne Internet da sind')+'</small></button></div>';
+  if(isDesk())h+='<div class="srow"><button class="sleepbtn" data-sa="deskdirs"><b>Musik-Ordner</b><small>Wo Fox Musik auf dem PC nach Musik sucht</small></button></div>';
   if(state.hideDirs.length)h+='<div class="srow"><button class="sleepbtn" data-sa="hiddendirs"><b>Ausgeblendete Ordner</b><small>'+state.hideDirs.length+' Ordner werden ignoriert</small></button></div>';
   h+='</section>';
   h+='<section class="sg"><h4>Extras</h4>';
@@ -4967,6 +4980,10 @@ function handleSheet(act,el){
     case 'htgo':htSheet(false);setTimeout(htTone,700);break;
     case 'htyes':htHeard(false);break;
     case 'htcancel':HT.on=false;htStopTone();fxSheet();break;
+    case 'deskdirs':deskDirsSheet();break;
+    case 'deskadd':{var Pa=UPDP();if(Pa&&Pa.addFolder)Pa.addFolder().then(function(){deskDirsSheet();scanDevice(true);}).catch(function(e){if(!/abgebrochen/.test(spMsg(e)))toast('Nicht möglich: '+spMsg(e));});break;}
+    case 'deskdel':{var Pr=UPDP();if(Pr&&Pr.removeFolder)Pr.removeFolder({path:el.dataset.d}).then(function(){deskDirsSheet();scanDevice(false);}).catch(function(){});break;}
+    case 'deskopen':{var Po=UPDP();if(Po&&Po.openFolder)Po.openFolder({path:el.dataset.d}).catch(function(){});break;}
     case 'samsungfx':{var Pf=UPDP();if(Pf&&Pf.openSoundFx)Pf.openSoundFx().catch(function(){toast('Konnte die Klangeinstellungen nicht öffnen.');});break;}
     case 'mix':closeSheet();mixFrom(sctx.id);break;
     case 'wrap':closeSheet();wrapOpen();break;
@@ -5222,6 +5239,8 @@ document.addEventListener('drop',function(e){e.preventDefault();if(e.dataTransfe
 /* ---------- automatic scan (Android app only) ---------- */
 var scanning=false, lastScan=0, coverBusy=false, mediaScan=null;
 function isNative(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());}catch(e){return false;}}
+// Läuft als Windows-Programm (gleiche App, eigenes Fenster)
+function isDesk(){try{return !!(window.Capacitor&&window.Capacitor.isDesktop);}catch(e){return false;}}
 function getScanPlugin(){
   if(mediaScan)return mediaScan;
   var C=window.Capacitor;if(!C)return null;
@@ -5242,7 +5261,7 @@ async function scanDevice(manual){
   scanning=true;renderMain();
   if(manual)toast('Suche Musik auf dem Handy …',true);
   try{
-    var r=await Promise.race([P.scan(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('Zeitüberschreitung'));},20000);})]);
+    var r=await Promise.race([P.scan(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('Zeitüberschreitung'));},isDesk()?600000:20000);})]);
     var found=(r&&r.songs)||[];
     var have=new Map();songs.forEach(function(s){if(s.device)have.set(s.key,s);});
     var hidden=new Set(state.hidden), seen=new Set(), fresh=[], added=[];

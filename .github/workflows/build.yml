@@ -1,4 +1,4 @@
-name: APK bauen
+name: APK und Windows-Version bauen
 
 on:
   push:
@@ -79,3 +79,52 @@ jobs:
           name: Fox Musik ${{ github.run_number }}
           body_path: notes.md
           files: android/app/build/outputs/apk/debug/app-debug.apk
+
+  windows:
+    # Fox Musik für Windows: dieselbe App als eigenes Programm, Setup.exe kommt ins selbe Release
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pakete installieren und App vorbereiten
+        working-directory: desktop
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          npm ci --no-audit --no-fund
+          node prepare.js
+      - name: Radio-Bausteine testen
+        working-directory: desktop
+        run: node tests/lib-test.js
+      - name: Windows-Version starten und durchtesten
+        working-directory: desktop
+        timeout-minutes: 8
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.48.2
+          node tests/e2e.js
+      - name: Fehlerbild sichern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-testfehler
+          path: desktop/tests/e2e-fehler.png
+          if-no-files-found: ignore
+      - name: Setup.exe bauen
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --publish never
+      - name: Setup.exe ans Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=build-${{ github.run_number }}
+          # Das Release legt der APK-Bau an; darauf warten (höchstens 25 Minuten)
+          for i in $(seq 1 150); do gh release view "$tag" -R "${{ github.repository }}" >/dev/null 2>&1 && break; sleep 10; done
+          gh release upload "$tag" "desktop/dist/Fox-Musik-Setup.exe" -R "${{ github.repository }}" --clobber

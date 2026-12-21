@@ -1,0 +1,63 @@
+{
+  "name": "fox-musik",
+  "productName": "Fox Musik",
+  "version": "1.0.0",
+  "description": "Fox Musik für Windows",
+  "main": "main.js",
+  "private": true,
+  "author": "Djlover007",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "music-metadata": "13.6.3",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "de.foxmusik.desktop",
+    "productName": "Fox Musik",
+    "copyright": "Djlover007",
+    "files": [
+      "main.js",
+      "preload.js",
+      "nw-preload.js",
+      "lib/**",
+      "app/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Fox-Musik-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Fox Musik",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
+  }
+}
