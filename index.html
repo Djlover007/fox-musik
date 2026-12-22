@@ -623,7 +623,7 @@ function dbBatch(store,items,del){
 
 /* ---------- state ---------- */
 var songs=[], ready=false;
-var state={mcFav:[],mcUsers:[],mcRec:[],playlists:[],favs:[],shuffle:false,repeat:0,hidden:[],stats:{},nwDl:{},pods:[],podSeen:{},podAuto:{},podCache:{},radioFav:[],rdIcons:{},alarm:null,alarms:null,pos:{},accent:'orange',level:false,eq:{on:false,p:'Normal',g:[0,0,0,0,0,0,0],boost:0},wish:[],spl:[],theme:'auto',autoUpd:true,recSplitMode:1,ts:true,ui:1,wifiOnly:false,rgOn:false,lnMap:{},rdBytes:{},autoDev:{},devs:[],wishAlert:true,homeOrder:[],homeHide:{},tags:{},hideDirs:[],recs:{},rdHist:{},rdOrb:{},yr:{},fx:{sp:0,ex:0,prof:null},eqDev:{},eqPer:true,speed:1,speedLong:1,gapless:true,fade:0,skip:false,lock:true};
+var state={mcMe:null,mcFav:[],mcUsers:[],mcRec:[],playlists:[],favs:[],shuffle:false,repeat:0,hidden:[],stats:{},nwDl:{},pods:[],podSeen:{},podAuto:{},podCache:{},radioFav:[],rdIcons:{},alarm:null,alarms:null,pos:{},accent:'orange',level:false,eq:{on:false,p:'Normal',g:[0,0,0,0,0,0,0],boost:0},wish:[],spl:[],theme:'auto',autoUpd:true,recSplitMode:1,ts:true,ui:1,wifiOnly:false,rgOn:false,lnMap:{},rdBytes:{},autoDev:{},devs:[],wishAlert:true,homeOrder:[],homeHide:{},tags:{},hideDirs:[],recs:{},rdHist:{},rdOrb:{},yr:{},fx:{sp:0,ex:0,prof:null},eqDev:{},eqPer:true,speed:1,speedLong:1,gapless:true,fade:0,skip:false,lock:true};
 var view={tab:'home',detail:null}, q='', searchOpen=false;
 var queue=[], origQueue=[], qi=-1, cur=null, listIds=[];
 var audio=null, sleep={end:0,track:false}, actx=null;
@@ -1545,6 +1545,8 @@ function detailHTML(){
   if(view.detail&&view.detail.type==='spotpl')return spotEmbedHTML(view.detail.key);
   if(view.detail&&view.detail.type==='spapi')return spPlaylistHTML(view.detail.key);
   if(view.detail&&view.detail.type==='pc')return podcastHTML(view.detail.key);
+  if(view.detail&&view.detail.type==='mcme')return mcMeHTML(view.detail.key);
+  if(view.detail&&view.detail.type==='mcp')return mcPlaylistHTML(view.detail.key);
   if(view.detail&&view.detail.type==='mcu')return mcUserHTML(view.detail.key);
   if(view.detail&&view.detail.type==='rdn')return rdGroupHTML(view.detail.key);
   if(view.detail&&view.detail.type==='rdg')return rdGenreHTML(view.detail.key);
@@ -3336,7 +3338,7 @@ var HELP=[
  ['Radio: Titel, Verlauf, Merkliste','Im Player zeigt Fox Musik Titel, Interpret und Cover des laufenden Lieds. Das Herz merkt das Lied in der <b>Merkliste</b> (Bibliothek → Playlists). <b>Verlauf</b> zeigt, was gelaufen ist, bei verknüpften Sendern die Playlist der letzten sieben Tage. Läuft ein gemerktes Lied auf einem dieser Sender, meldet sich die App.'],
  ['Radio zurückspulen','Beim Radio kannst du pausieren und später genau dort weiterhören. Unter dem Player stehen „−5 Min“, „−30 s“ und „+30 s“. „Live“ zeigt, wie weit du zurückliegst, und springt mit einem Tipp zum laufenden Programm. Zurück geht es bis zum Einschalten des Senders, höchstens etwa 2 Stunden. Nach 30 Minuten Pause hört die App auf mitzuschreiben, damit keine Daten verbraucht werden. Hakt ein Sender damit, schalte es unter Einstellungen → Wiedergabe aus.'],
  ['Radio aufnehmen','<b>Aufnehmen</b> im Player speichert den Sender unter Musik → Fox Radio. Fox Musik teilt die Aufnahme danach automatisch in einzelne Lieder (einstellbar unter Einstellungen → Wiedergabe), sonst geht das im Titel-Menü der Aufnahme. Jingles und Ansagen fallen dabei weg, angeschnittene Lieder am Anfang und Ende sind markiert. Feste Zeiten planst du unter Einstellungen → Wecker & Zeitpläne → Radio-Aufnahme planen.'],
- ['Mixcloud','DJ-Mixe und Radiosendungen findest du unter Bibliothek → Mixcloud. Du kannst nach Mixen und DJs suchen oder einen Mixcloud-Link einfügen. Gespielt wird im Mixcloud-Player unten; die Stelle merkt sich die App. Equalizer, Aufnahme und Download gehen dort nicht, weil Mixcloud die Tonspur nicht herausgibt.'],
+ ['Mixcloud','DJ-Mixe und Radiosendungen findest du unter Bibliothek → Mixcloud. Du kannst nach Mixen und DJs suchen oder einen Mixcloud-Link einfügen. Gespielt wird im Mixcloud-Player unten; die Stelle merkt sich die App. Unter „Mein Mixcloud“ verbindest du dein Konto und siehst deine Playlists und Favoriten. Equalizer, Aufnahme und Download gehen dort nicht, weil Mixcloud die Tonspur nicht herausgibt. Offline hören geht nur in der Mixcloud-App mit Premium.'],
  ['Podcasts und Hörbücher','Podcasts abonnierst du unter Bibliothek → Podcasts. Bei langen Titeln merkt sich die App die Stelle, und es gibt Knöpfe für 15 Sekunden zurück und vor. Das Tempo für Podcasts und Hörbücher stellst du getrennt von der Musik ein.'],
  ['Klang','Einstellungen → Equalizer & Lautstärke. Unter <b>Klang-Effekte</b> gibt es Raumklang, Höhen auffrischen und den Hörtest. Klingt etwas seltsam, hilft dort „Klang zurücksetzen“. Radio und Radio-Aufnahmen laufen immer ohne Effekte.'],
  ['Wecker, Einschlafen, Sleep-Timer','Einstellungen → Wecker & Zeitpläne: Musik-Wecker, Einschlaf-Session und geplante Aufnahme. Der Sleep-Timer steht ganz oben in den Einstellungen.'],
@@ -3762,7 +3764,7 @@ function mcLoad(url){
   return c;
 }
 function mcNextUrl(j){var n=(j.paging&&j.paging.next)||'';return n.indexOf(MC_API+'/')===0?n:'';}
-function mcRedraw(){if(view.tab==='mixcloud'||q||(view.detail&&view.detail.type==='mcu'))renderMain();}
+function mcRedraw(){if(view.tab==='mixcloud'||q||(view.detail&&/^mc/.test(view.detail.type)))renderMain();}
 function mcMore(url){
   var c=mcC[url];if(!c||!c.next||c.more)return;c.more=true;mcRedraw();
   cvGet(c.next).then(function(j){var seen={};c.data.forEach(function(x){seen[x.key]=1;});c.data=c.data.concat((j.data||[]).filter(function(x){return !seen[x.key];}));c.next=mcNextUrl(j);}).catch(function(e){toast('Mehr laden ging nicht: '+spMsg(e));}).then(function(){c.more=false;mcRedraw();});
@@ -3791,6 +3793,7 @@ function mixcloudHTML(){
   function chip(act,l,label,on){return '<button class="pill'+(on?' pri':'')+'" data-act="'+act+'" data-l="'+l+'">'+label+'</button>';}
   var h='<form class="nwsearch" data-form="mcs"><input id="mcq" type="search" placeholder="Mix, DJ oder Mixcloud-Link …" value="'+esc(mcQ)+'" autocomplete="off" enterkeyhint="search"><button class="btn" type="submit">'+ic('search')+'Suchen</button></form>';
   if(mcQ)return h+'<div class="mcchips">'+chip('mckind','cloudcast','Mixe',mcKind==='cloudcast')+chip('mckind','user','DJs',mcKind==='user')+'<button class="pill" data-act="mcclear">Zurücksetzen</button></div>'+mcResult(mcSUrl(mcQ,mcKind),'q',mcKind==='user');
+  h+='<div class="row" style="margin-top:10px">'+(state.mcMe?'<button class="rowmain" data-act="open" data-type="mcme" data-key="playlists">'+mcCov(state.mcMe.img,'rc round')+'<span class="rt"><b>Mein Mixcloud</b><small>'+esc(state.mcMe.n)+' · Playlists, Favoriten, Verlauf</small></span></button>':'<button class="rowmain" data-act="mclogin"><div class="cov tile add">'+ic('user')+'</div><span class="rt"><b>Mein Mixcloud verbinden</b><small>Deine Playlists und Favoriten hier hören</small></span></button>')+'</div>';
   if(state.mcRec.length)h+='<div class="sec"><h3>Zuletzt gehört</h3></div>'+mcRows('rec',state.mcRec.slice(0,4));
   var nw=mcNews();if(nw.length)h+='<div class="sec"><h3>Neu von deinen DJs</h3></div>'+mcRows('new',nw);
   if(state.mcFav.length)h+='<div class="sec"><h3>Gemerkte Mixe</h3></div>'+mcRows('fav',state.mcFav.slice());
@@ -3813,6 +3816,48 @@ function mcFollow(u){
   if(had)state.mcUsers=state.mcUsers.filter(function(x){return x.k!==u;});
   else{var c=mcC[mcCasts(u)], us=c&&c.data&&c.data[0]&&c.data[0].user;state.mcUsers.unshift((us&&mcUser(us))||{k:u,n:u,img:''});}
   saveState();toast(had?'DJ entfernt':'Neue Mixe erscheinen jetzt unter Mixcloud');renderMain();
+}
+/* Mein Mixcloud: Anmelden auf der Mixcloud-Seite, Listen über den öffentlichen Profilnamen */
+function mcLoginSheet(){
+  var P=UPDP(), me=state.mcMe;
+  openSheet('<div class="shead"><div class="rt"><b>Mein Mixcloud</b><small>'+(me?'Verbunden als '+esc(me.n):'Konto verbinden')+'</small></div></div>'+
+    (P&&P.mixcloudOpen?sItem('mcpage','user',me?'Mixcloud-Seite öffnen':'1. Bei Mixcloud anmelden'):'')+
+    '<div class="sform"><p>'+(me?'Profilname':'2. Dein Profilname')+' (steht in der Adresse deines Profils: mixcloud.com/<b>name</b>)</p><input id="mcName" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Profilname oder Link" value="'+esc(me?me.k:'')+'"><button class="btn" data-sa="mcsave">Verbinden</button><p>Dein Passwort gibst du nur auf der Mixcloud-Seite ein, Fox Musik sieht es nicht.</p></div>'+
+    (me?sItem('mclogout','close','Konto trennen und abmelden'):''));
+}
+function mcPage(u){
+  var P=UPDP();if(!P||!P.mixcloudOpen){if(u)window.open(u,'_blank');return;}
+  mcPause();if(audio&&!audio.paused)audio.pause();
+  P.mixcloudOpen({url:u||''}).then(function(){if(state.mcMe)Object.keys(mcC).forEach(function(k){if(k.indexOf(mcMeUrl(''))===0)delete mcC[k];});mcRedraw();}).catch(function(e){toast('Mixcloud lässt sich nicht öffnen: '+spMsg(e));});
+}
+function mcSaveName(){
+  var v=(($('#mcName')||{}).value||'').trim(), m=v.match(/mixcloud\.com\/([^\/?#\s]+)/i), n=(m?m[1]:v).replace(/^@/,'');
+  try{n=decodeURIComponent(n);}catch(e){}
+  if(!n||/[\/\s?#]/.test(n)){toast('Bitte deinen Profilnamen eingeben');return;}
+  cvGet(MC_API+'/'+encodeURIComponent(n)+'/').then(function(j){
+    var u=j&&!j.error&&mcUser(j);if(!u)throw new Error('404');
+    state.mcMe=u;saveState();closeSheet();go(function(){view.detail={type:'mcme',key:'playlists'};});
+  }).catch(function(e){toast(/404/.test(spMsg(e))?'Diesen Profilnamen gibt es bei Mixcloud nicht':'Mixcloud ist gerade nicht erreichbar: '+spMsg(e));});
+}
+function mcLogout(){var P=UPDP();if(P&&P.mixcloudLogout)P.mixcloudLogout().catch(function(){});state.mcMe=null;saveState();closeSheet();toast('Mixcloud-Konto getrennt');go(function(){view.detail=null;view.tab='mixcloud';});}
+function mcMeUrl(w){return MC_API+'/'+encodeURIComponent(state.mcMe.k)+'/'+(w?w+'/?limit=100':'');}
+function mcMeHTML(w){
+  var me=state.mcMe;if(!me){view.detail=null;return '';}
+  var h='<div class="dhead">'+mcCov(me.img,'dc')+'<div class="dtxt"><h2>'+esc(me.n)+'</h2><p>Mein Mixcloud</p></div></div><div class="mcchips">'+[['playlists','Playlists'],['favorites','Favoriten'],['listens','Verlauf'],['following','Folge ich'],['cloudcasts','Eigene Mixe']].map(function(x){return '<button class="pill'+(x[0]===w?' pri':'')+'" data-act="open" data-type="mcme" data-key="'+x[0]+'">'+x[1]+'</button>';}).join('')+'<button class="pill" data-act="mclogin">Konto</button></div>';
+  var url=mcMeUrl(w), c=mcLoad(url), page='https://www.mixcloud.com/'+encodeURIComponent(me.k)+'/'+(w==='cloudcasts'?'uploads':w)+'/';
+  if(w!=='playlists'){h+=mcResult(url,'me',w==='following');}
+  else if(!c.data&&c.loading)h+='<p class="none">Lade …</p>';
+  else{
+    var l=(c.data||[]).filter(function(x){return x.key&&x.name;});
+    h+=l.length?l.map(function(x){return '<div class="row"><button class="rowmain" data-act="open" data-type="mcp" data-key="'+esc(x.key+'|'+x.name)+'"><div class="cov tile fav">'+ic('list',1)+'</div><span class="rt"><b>'+esc(x.name)+'</b><small>Mixcloud-Playlist</small></span></button></div>';}).join('')+(c.next?'<div class="bar"><button class="pill" data-act="mcmore" data-u="'+esc(url)+'">Mehr laden</button></div>':''):
+      '<p class="none">'+(c.err?'Mixcloud gibt deine Playlists hier nicht heraus ('+esc(c.err)+').':'Mixcloud liefert hier keine öffentlichen Playlists.')+' Auf der Mixcloud-Seite kannst du sie trotzdem hören, wenn du angemeldet bist.</p>';
+  }
+  return h+'<div class="bar" style="justify-content:center"><button class="pill" data-act="mcreload" data-u="'+esc(url)+'">Aktualisieren</button><button class="pill" data-act="mcpage" data-u="'+esc(page)+'">Auf der Mixcloud-Seite ansehen</button></div>';
+}
+function mcPlaylistHTML(key){
+  var i=key.indexOf('|'), k=key.slice(0,i), url=MC_API+k+'cloudcasts/?limit=100';
+  return '<div class="dhead"><div class="cov dc" style="background-color:var(--accent-soft);color:var(--accent)">'+ic('list',1)+'</div><div class="dtxt"><h2>'+esc(key.slice(i+1))+'</h2><p>Mixcloud-Playlist</p></div></div>'+
+    ((mcLoad(url).data||[]).length?'<div class="bar"><button class="pill pri" data-act="mcplay" data-k="pl" data-i="0">'+ic('play',1)+'Alle abspielen</button></div>':'')+mcResult(url,'pl');
 }
 function mcFavToggle(x){
   if(!x)return;var had=mcFavd(x.k);
@@ -4835,7 +4880,7 @@ async function backupText(){
   Object.keys(state.stats||{}).forEach(note);
   var data={app:'fox-musik',v:1,date:new Date().toISOString(),favs:state.favs,playlists:state.playlists,stats:state.stats||{},spl:state.spl||[],
     radioFav:state.radioFav||[],
-    alarms:alList(),ui:state.ui,wifiOnly:state.wifiOnly,rgOn:state.rgOn,lnMap:state.lnMap,autoDev:state.autoDev,devs:state.devs,homeOrder:state.homeOrder,homeHide:state.homeHide,mcFav:state.mcFav,mcUsers:state.mcUsers,mcRec:state.mcRec,rdOrb:state.rdOrb,recs:state.recs,fx:state.fx,tags:state.tags,yr:state.yr,eqDev:state.eqDev,hideDirs:state.hideDirs,pods:state.pods,podAuto:state.podAuto,pos:state.pos,accent:state.accent,level:state.level,
+    alarms:alList(),ui:state.ui,wifiOnly:state.wifiOnly,rgOn:state.rgOn,lnMap:state.lnMap,autoDev:state.autoDev,devs:state.devs,homeOrder:state.homeOrder,homeHide:state.homeHide,mcMe:state.mcMe,mcFav:state.mcFav,mcUsers:state.mcUsers,mcRec:state.mcRec,rdOrb:state.rdOrb,recs:state.recs,fx:state.fx,tags:state.tags,yr:state.yr,eqDev:state.eqDev,hideDirs:state.hideDirs,pods:state.pods,podAuto:state.podAuto,pos:state.pos,accent:state.accent,level:state.level,
     wish:state.wish||[],rdHist:state.rdHist||{},edits:edits,covers:covers,lyrics:lyrics,
     settings:{eq:state.eq,speed:state.speed,speedLong:state.speedLong,gapless:state.gapless,eqPer:state.eqPer,fade:state.fade,skip:state.skip,lock:state.lock,autoUpd:state.autoUpd,shuffle:state.shuffle,repeat:state.repeat},songs:all};
   return JSON.stringify(data);
@@ -4927,6 +4972,7 @@ async function applyBackup(text){
   bkExtra=(ne?' · '+ne+' bearbeitete Titel':'')+(nc?' · '+nc+' Cover':'')+(nl?' · '+nl+' Liedtexte':'');
   (d.hideDirs||[]).forEach(function(x){if(state.hideDirs.indexOf(x)<0)state.hideDirs.push(x);});
   if(d.podAuto)Object.keys(d.podAuto).forEach(function(k){state.podAuto[k]=d.podAuto[k];});
+  if(d.mcMe&&d.mcMe.k&&!state.mcMe)state.mcMe=d.mcMe;
   ['mcFav','mcUsers','mcRec'].forEach(function(n){(d[n]||[]).forEach(function(x){if(x&&x.k&&!state[n].some(function(y){return y.k===x.k;}))state[n].push(x);});});
   if(d.pos)Object.keys(d.pos).forEach(function(k){if(!state.pos[k])state.pos[k]=d.pos[k];});
   if(d.accent){state.accent=d.accent;applyAccent();}
@@ -5195,6 +5241,9 @@ function handleSheet(act,el){
     case 'dupall':{(async function(){var gs=dupGroups(), n=0;for(var gi=0;gi<gs.length;gi++){var g=gs[gi];await dupMerge(g[0],g.slice(1));n+=g.length-1;}closeSheet();toast(n+' doppelte Titel entfernt. Die Dateien auf dem Handy bleiben erhalten.');})();break;}
     case 'lyrbatch':closeSheet();lyrBatch();break;
     case 'hiddendirs':hiddenDirsSheet();break;
+    case 'mcpage':mcPage('');break;
+    case 'mcsave':mcSaveName();break;
+    case 'mclogout':mcLogout();break;
     case 'mcuser':closeSheet();if(mc){var mu=mc.it.u;go(function(){view.detail={type:'mcu',key:mu};});}break;
     case 'mcshare':closeSheet();if(mc)mcShare(mc.it);break;
     case 'mcweb':closeSheet();if(mc)mcOpenWeb(mc.it.k);break;
@@ -5303,6 +5352,9 @@ document.addEventListener('click',function(e){
       saveState();renderMain();break;}
     case 'rdplayfav':{listIds=state.radioFav.map(rdSong);startQueue(listIds,parseInt(el.dataset.i,10)||0);break;}
     case 'rdclear':rdQ='';renderMain();break;
+    case 'mclogin':mcLoginSheet();break;
+    case 'mcpage':mcPage(el.dataset.u);break;
+    case 'mcreload':delete mcC[el.dataset.u];renderMain();break;
     case 'mcplay':mcPlay((mcLists[el.dataset.k]||[])[+el.dataset.i],el.dataset.k,+el.dataset.i);break;
     case 'mclist':{var gx=$('#mcGen'), gl=gx?gx.scrollLeft:0;mcList=el.dataset.l;renderMain();gx=$('#mcGen');if(gx)gx.scrollLeft=gl;break;}
     case 'mckind':mcKind=el.dataset.l;renderMain();break;
@@ -5314,7 +5366,7 @@ document.addEventListener('click',function(e){
     case 'mcback':if(mc)mcSeek(Math.max(0,mc.pos-15));break;
     case 'mcfwd':if(mc)mcSeek(mc.pos+15);break;
     case 'mcclose':mcClose();break;
-    case 'mcinfo':if(mc)openSheet('<div class="shead"><div class="rt"><b>'+esc(mc.it.t)+'</b><small>'+esc(mc.it.un)+' · Mixcloud</small></div></div>'+sItem('mcuser','user','Alle Mixe von '+esc(mc.it.un))+sItem('mcshare','share','Teilen')+sItem('mcweb','cloud','Auf Mixcloud öffnen'));break;
+    case 'mcinfo':if(mc)openSheet('<div class="shead"><div class="rt"><b>'+esc(mc.it.t)+'</b><small>'+esc(mc.it.un)+' · Mixcloud</small></div></div>'+sItem('mcuser','user','Alle Mixe von '+esc(mc.it.un))+sItem('mcshare','share','Teilen')+sItem('mcweb','cloud','Auf Mixcloud öffnen (dort auch offline speichern)'));break;
     case 'pcclear':pcQ='';renderMain();break;
     case 'pcrefresh':pcRefreshAll(true);toast('Suche nach neuen Folgen …');break;
     case 'pcsub':{var ff=el.dataset.f, pc=pcCache['f:'+ff];
@@ -5648,7 +5700,7 @@ render();
     if(saved){
       state.playlists=saved.playlists||[];state.favs=saved.favs||[];
       state.shuffle=!!saved.shuffle;state.repeat=saved.repeat||0;state.hidden=saved.hidden||[];
-      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdRp=saved.rdRp||{};state.mcFav=saved.mcFav||[];state.mcUsers=saved.mcUsers||[];state.mcRec=saved.mcRec||[];state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
+      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdRp=saved.rdRp||{};state.mcMe=saved.mcMe||null;state.mcFav=saved.mcFav||[];state.mcUsers=saved.mcUsers||[];state.mcRec=saved.mcRec||[];state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
     }
   }catch(e){db=null;toast('Speichern ist hier nicht möglich. Titel bleiben nur bis zum Schließen erhalten.');}
   ready=true;

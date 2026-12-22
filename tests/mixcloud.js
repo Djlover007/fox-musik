@@ -35,11 +35,14 @@ wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8)
     const upd = { info: async () => ({ versionCode: 999 }), neowakeFetch: async ({ url }) => {
       window.__urls.push(url); let j = null;
       if (/api\.mixcloud\.com\/search\/.*type=user/.test(url)) j = { data: [{ username: 'dj-fox', name: 'DJ Fox', pictures: {} }] };
+      else if (/\/dj-fox\/$/.test(url)) j = { username: 'dj-fox', name: 'DJ Fox', pictures: {} };
+      else if (/\/dj-fox\/playlists\/\?/.test(url)) j = { data: window.__nopl ? [] : [{ key: '/dj-fox/playlists/abend/', name: 'Abendliste' }] };
+      else if (/\/playlists\/abend\/cloudcasts\//.test(url)) j = { data: [cast(5), cast(6)] };
       else if (/offset=30/.test(url)) j = { data: [cast(2), cast(3)], paging: {} };
       else if (/api\.mixcloud\.com\/(search|popular|new|dj-fox\/cloudcasts)\//.test(url)) j = { data: [cast(1), cast(2)], paging: { next: 'https://api.mixcloud.com/x/?offset=30' } };
       else if (/api\.mixcloud\.com\/dj-fox\/mix-9\//.test(url)) j = cast(9);
       return j ? { status: 200, text: JSON.stringify(j) } : { status: 404, text: '' };
-    }, imageB64: async () => ({ data: 'AAAA' }) };
+    }, imageB64: async () => ({ data: 'AAAA' }), mixcloudOpen: async (o) => { window.__page = o.url; return {}; } };
     const any = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : k === 'addListener' ? (nm, cb) => { window.__cbs.push(cb); return { remove() {} }; } : async () => ({})) });
     const pb = { update: async (o) => { window.__upd.push(o); } };
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: () => 'https://x.test/song.wav', Plugins: { Updater: any(upd), Playback: any(pb), MediaScan: any({ scan: async () => ({ songs: [{ id: '1', title: 'Eigenes Lied', artist: 'Ich', album: 'A', duration: 60, path: '/storage/emulated/0/Music/a.wav' }] }) }) }, registerPlugin: () => any({}) };
@@ -102,6 +105,18 @@ wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8)
     await p.evaluate(() => { window.__dt = 15 * 60000 + 1000; }); await wait(2200); check((await last()).playing === false && /setVolume:1$/.test(await log()), await log()); ok(step);
 
     step = 'Fehler wird gemeldet'; await fr().evaluate(() => window.fail()); await wait(200); check(/nicht abspielen/.test(await p.innerText('#toast')), 'Keine Meldung'); ok(step);
+    step = 'Konto verbinden, Playlist hören, Ausweg ohne öffentliche Playlists';
+    await open(); await p.click('[data-act="mclogin"]'); await wait(300); await p.click('[data-sa="mcpage"]'); await wait(200);
+    check(await p.evaluate(() => window.__page) === '', 'Anmeldefenster');
+    await p.fill('#mcName', 'gibtsnicht'); await p.click('[data-sa="mcsave"]'); await wait(300); check(/gibt es bei Mixcloud nicht/.test(await p.innerText('#toast')), 'Falscher Name');
+    await p.fill('#mcName', 'https://www.mixcloud.com/dj-fox/'); await p.click('[data-sa="mcsave"]'); await wait(500);
+    if (process.env.FOX_SHOT) await p.screenshot({ path: process.env.FOX_SHOT });
+    await p.click('text=Abendliste'); await wait(400); await p.click('text=Alle abspielen'); await wait(1000);
+    check((await p.innerText('#mcT')) === 'Mix Nummer 5', 'Playlist'); await fr().evaluate(() => window.end()); await wait(900); check((await p.innerText('#mcT')) === 'Mix Nummer 6', 'Playlist weiter');
+    await open(); await p.evaluate(() => { window.__nopl = 1; }); await p.click('[data-type="mcme"]'); await wait(200); await p.click('[data-act="mcreload"]'); await wait(400);
+    await p.click('[data-act="mcpage"]'); check(/www\.mixcloud\.com\/dj-fox\/playlists\/$/.test(await p.evaluate(() => window.__page)), 'Ausweg');
+    await wait(300); await p.click('[data-act="mclogin"]'); await wait(200); await p.click('[data-sa="mclogout"]'); await wait(300); check(/Mein Mixcloud verbinden/.test(await p.innerText('#main')), 'Trennen'); ok(step);
+
     step = 'Keine Skriptfehler'; check(!errs.length, errs.join(' / ')); ok(step);
     console.log('Mixcloud: alle Tests bestanden.'); await b.close();
   } catch (e) { console.log('FEHLER bei: ' + step + '\n  ' + e.message + ' ' + errs.join('/')); await b.close(); process.exit(1); }

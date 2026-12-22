@@ -352,6 +352,27 @@ public class UpdatePlugin extends Plugin {
         call.resolve(o);
     }
 
+    // Mixcloud-Seite (Anmelden, private Playlists); kommt zurueck, wenn das Fenster zu ist
+    @PluginMethod
+    public void mixcloudOpen(PluginCall call) {
+        Intent i = new Intent(getContext(), MixcloudActivity.class);
+        i.putExtra("url", call.getString("url", ""));
+        startActivityForResult(call, i, "mixcloudDone");
+    }
+
+    @ActivityCallback
+    private void mixcloudDone(PluginCall call, ActivityResult result) {
+        if (call != null) {
+            call.resolve();
+        }
+    }
+
+    @PluginMethod
+    public void mixcloudLogout(PluginCall call) {
+        MixcloudActivity.logout();
+        call.resolve();
+    }
+
     @PluginMethod
     public void spotifyAuth(PluginCall call) {
         Intent i = new Intent(getContext(), SpotifyLoginActivity.class);

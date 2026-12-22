@@ -25,7 +25,7 @@ const pkg = (fs.readFileSync(generated, 'utf8').match(/^\s*package\s+([\w.]+)\s*
 if (!pkg) { console.error('FEHLER: Paketname nicht lesbar'); process.exit(1); }
 console.log('Android-Paket: ' + pkg + ' (' + dir + ')');
 
-for (const f of ['MainActivity.java', 'MediaScanPlugin.java', 'PlaybackPlugin.java', 'PlaybackService.java', 'UpdatePlugin.java', 'SpotifyLoginActivity.java', 'NeowakeActivity.java', 'NwProxy.java', 'RadioProxy.java', 'FoxSession.java', 'FoxWidget.java', 'FoxBrowserService.java', 'FoxAlarm.java', 'RadioRec.java', 'FoxWidgetLarge.java', 'PartyServer.java', 'FoxCmdActivity.java', 'Loudness.java', 'TsBuf.java']) {
+for (const f of ['MainActivity.java', 'MediaScanPlugin.java', 'PlaybackPlugin.java', 'PlaybackService.java', 'UpdatePlugin.java', 'SpotifyLoginActivity.java', 'MixcloudActivity.java', 'NeowakeActivity.java', 'NwProxy.java', 'RadioProxy.java', 'FoxSession.java', 'FoxWidget.java', 'FoxBrowserService.java', 'FoxAlarm.java', 'RadioRec.java', 'FoxWidgetLarge.java', 'PartyServer.java', 'FoxCmdActivity.java', 'Loudness.java', 'TsBuf.java']) {
   const src = fs.readFileSync(f, 'utf8').replace(/^\s*package\s+[\w.]+\s*;/m, 'package ' + pkg + ';');
   fs.writeFileSync(path.join(dir, f), src);
   console.log('kopiert: ' + f);
@@ -112,6 +112,13 @@ if (!xml.includes('SpotifyLoginActivity')) {
     '    <activity android:name="' + pkg + '.SpotifyLoginActivity" android:exported="false" android:label="Spotify" />\n    </application>'
   );
   console.log('Spotify-Anmeldung eingetragen');
+}
+if (!xml.includes('MixcloudActivity')) {
+  xml = xml.replace(
+    '</application>',
+    '    <activity android:name="' + pkg + '.MixcloudActivity" android:exported="false" android:label="Mixcloud" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />\n    </application>'
+  );
+  console.log('Mixcloud-Anmeldung eingetragen');
 }
 if (!xml.includes('foxupdate')) {
   xml = xml.replace(

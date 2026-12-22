@@ -293,6 +293,23 @@ function spotifyLogin() {
     w.on('closed', async () => resolve({ loggedIn: await spLoggedIn() }));
   });
 }
+// Mixcloud-Seite zum Anmelden: gleiche Sitzung wie der eingebettete Player, aber ohne Zugriff auf Fox Musik
+const isMixcloud = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)mixcloud\.com$/.test(x.hostname); } catch (e) { return false; } };
+function mixcloudOpen(a) {
+  return new Promise((resolve) => {
+    const w = new BrowserWindow({ width: 1100, height: 800, title: 'Mixcloud · Fenster schließen, um zu Fox Musik zurückzukehren', autoHideMenuBar: true, parent: win || undefined, webPreferences: { contextIsolation: true, sandbox: true } });
+    w.setMenu(null);
+    w.on('page-title-updated', (e) => e.preventDefault());
+    w.webContents.setUserAgent(UA);
+    w.loadURL(isMixcloud(String(a.url || '')) ? String(a.url) : 'https://www.mixcloud.com/').catch(() => {});
+    w.on('closed', () => resolve({}));
+  });
+}
+async function mixcloudLogout() {
+  const c = session.defaultSession.cookies;
+  for (const k of await c.get({ domain: 'mixcloud.com' })) await c.remove('https://' + k.domain.replace(/^\./, '') + k.path, k.name).catch(() => {});
+  return {};
+}
 function spotifyAuth(a) {
   return new Promise((resolve, reject) => {
     const redirect = String(a.redirect || '');
@@ -368,6 +385,8 @@ const H = {
     },
     spotifyLogin,
     spotifyAuth,
+    mixcloudOpen,
+    mixcloudLogout,
     spotifyStatus: async () => ({ loggedIn: await spLoggedIn() }),
     spotifyLogout: async () => { await spSes().clearStorageData(); return {}; },
     openNeowake: (a) => { openNeowake(String(a.url || '')); return {}; },
