@@ -240,6 +240,7 @@ html[data-ui="3"] .brand small,html[data-ui="3"] .brand h1{white-space:nowrap;ov
 .tile.add{background:transparent;border:1.5px dashed var(--line);color:var(--muted)}
 .eq{display:inline-flex;align-items:flex-end;gap:2px;height:14px;color:var(--accent)}
 .eq i{display:block;width:3px;height:45%;background:currentColor;border-radius:1px}
+.mcdock{flex:none;margin:6px -8px;padding:4px 6px 6px;border-radius:8px;background:var(--surface2);box-shadow:0 6px 18px rgba(0,0,0,.35)}.mctop{display:flex;align-items:center;padding-left:6px}.mctop .ib{width:42px;min-width:42px}.mcdock iframe{display:block;width:100%;height:60px;border:0;border-radius:6px;background:#fff}body.mcopen #mini{display:none!important}.mcchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 0 2px}.mcchips .pill{flex:none}
 body.playing .eq i{animation:eq .9s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:-.3s}
 .eq i:nth-child(3){animation-delay:-.6s}
@@ -515,10 +516,15 @@ input[type=range]::-webkit-slider-thumb{width:13px;height:13px;margin-top:-4.5px
 
 <div id="splash" aria-hidden="true"><div class="sp-logo"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon fill="#F57C1F" points="12,10 38,30 62,30 88,10 93,50 50,93 7,50"/><polygon fill="#FFF1DC" points="7,50 38,60 50,93"/><polygon fill="#FFF1DC" points="93,50 62,60 50,93"/><polygon fill="#D65C0C" points="17,19 31,31 18,42"/><polygon fill="#D65C0C" points="83,19 69,31 82,42"/><polygon fill="#2A1608" points="30,47 42,52 31,54"/><polygon fill="#2A1608" points="70,47 58,52 69,54"/><polygon fill="#2A1608" points="43,81 57,81 50,93"/></svg></div><b>Fox Musik</b><small>Design by <span>Mr.Fox</span></small></div>
 <header class="head" id="head"></header>
-<div class="searchrow" id="searchrow" hidden><input id="q" type="search" placeholder="Titel, Sender, Podcast, Album …" autocomplete="off" aria-label="Suchen"></div>
+<div class="searchrow" id="searchrow" hidden><input id="q" type="search" placeholder="Titel, Sender, Podcast, Mix …" autocomplete="off" aria-label="Suchen"></div>
 <nav class="tabs" id="tabs" role="tablist" aria-label="Ansicht"></nav>
 <main class="main" id="main"></main>
 
+<section class="mcdock" id="mcDock" aria-label="Mixcloud-Player" hidden>
+  <div class="mctop"><button class="mini-main" data-act="mcinfo" aria-label="Mehr zu diesem Mix"><span class="mt"><b id="mcT"></b><small id="mcA"></small></span></button>
+  <button class="ib" data-act="mcback" aria-label="15 Sekunden zurück" data-ic="back15"></button><button class="ib" data-act="mcfwd" aria-label="15 Sekunden vor" data-ic="fwd15"></button><button class="ib" data-act="mcheart" id="mcHeart" aria-label="Mix merken"></button><button class="ib" data-act="mcclose" aria-label="Mixcloud schließen" data-ic="close"></button></div>
+  <div id="mcFrame"></div>
+</section>
 <div class="mini" id="mini" hidden>
   <button class="mini-main" data-act="openplayer" aria-label="Wiedergabe öffnen"><span id="miniCov"></span><span class="mt"><b id="miniT"></b><small id="miniA"></small></span></button>
   <button class="ib" data-act="pp" id="miniPP" aria-label="Wiedergabe"></button>
@@ -617,7 +623,7 @@ function dbBatch(store,items,del){
 
 /* ---------- state ---------- */
 var songs=[], ready=false;
-var state={playlists:[],favs:[],shuffle:false,repeat:0,hidden:[],stats:{},nwDl:{},pods:[],podSeen:{},podAuto:{},podCache:{},radioFav:[],rdIcons:{},alarm:null,alarms:null,pos:{},accent:'orange',level:false,eq:{on:false,p:'Normal',g:[0,0,0,0,0,0,0],boost:0},wish:[],spl:[],theme:'auto',autoUpd:true,recSplitMode:1,ts:true,ui:1,wifiOnly:false,rgOn:false,lnMap:{},rdBytes:{},autoDev:{},devs:[],wishAlert:true,homeOrder:[],homeHide:{},tags:{},hideDirs:[],recs:{},rdHist:{},rdOrb:{},yr:{},fx:{sp:0,ex:0,prof:null},eqDev:{},eqPer:true,speed:1,speedLong:1,gapless:true,fade:0,skip:false,lock:true};
+var state={mcFav:[],mcUsers:[],mcRec:[],playlists:[],favs:[],shuffle:false,repeat:0,hidden:[],stats:{},nwDl:{},pods:[],podSeen:{},podAuto:{},podCache:{},radioFav:[],rdIcons:{},alarm:null,alarms:null,pos:{},accent:'orange',level:false,eq:{on:false,p:'Normal',g:[0,0,0,0,0,0,0],boost:0},wish:[],spl:[],theme:'auto',autoUpd:true,recSplitMode:1,ts:true,ui:1,wifiOnly:false,rgOn:false,lnMap:{},rdBytes:{},autoDev:{},devs:[],wishAlert:true,homeOrder:[],homeHide:{},tags:{},hideDirs:[],recs:{},rdHist:{},rdOrb:{},yr:{},fx:{sp:0,ex:0,prof:null},eqDev:{},eqPer:true,speed:1,speedLong:1,gapless:true,fade:0,skip:false,lock:true};
 var view={tab:'home',detail:null}, q='', searchOpen=false;
 var queue=[], origQueue=[], qi=-1, cur=null, listIds=[];
 var audio=null, sleep={end:0,track:false}, actx=null;
@@ -854,6 +860,7 @@ function startQueue(ids,i){
   loadSong(byId(queue[qi]));
 }
 function next(auto,fx){
+  if(mc&&!auto){mcNext();return;}
   if(!queue.length)return;
   if(auto&&sleep.track){sleep.track=false;audio.pause();setTimeout(sleepRestore,400);toast('Sleep-Timer: Wiedergabe beendet');return;}
   if(auto&&state.repeat===2){audio.currentTime=0;var p=audio.play();if(p&&p.catch)p.catch(function(){});return;}
@@ -863,11 +870,13 @@ function next(auto,fx){
   loadSong(byId(queue[qi]),!!fx);
 }
 function prev(){
+  if(mc){mcSeek(0);return;}
   if(!queue.length)return;
   if(audio.currentTime>3||qi<=0){audio.currentTime=0;return;}
   qi--;loadSong(byId(queue[qi]));
 }
 function togglePlay(){
+  if(mc){mcToggle();return;}
   if(!cur)return;
   if(!audio.paused){audio.pause();return;}
   // Radio: nach dem Öffnen der App oder nach längerer Pause immer frisch verbinden, sonst bleibt es stumm oder spielt Altes
@@ -905,7 +914,7 @@ try{
     ms.setActionHandler('pause',function(){togglePlay();});
     ms.setActionHandler('previoustrack',prev);
     ms.setActionHandler('nexttrack',function(){next(false);});
-    ms.setActionHandler('seekto',function(d){if(d&&isFinite(d.seekTime))audio.currentTime=d.seekTime;});
+    ms.setActionHandler('seekto',function(d){if(d&&isFinite(d.seekTime)){if(mc)mcSeek(d.seekTime);else audio.currentTime=d.seekTime;}});
   }
 }catch(e){}
 
@@ -915,6 +924,7 @@ var SLEEP_FADE=60000, sleepFv=0;
 function sleepVol(k){sleepFv=1;setVol(audio,Math.max(0.01,k*k));}
 function sleepRestore(){if(sleepFv){sleepFv=0;if(!recMuted)setVol(audio,1);}}
 function sleepCheck(){
+  if(mc&&mcSleep())return;
   if(sleep.end){
     var left=sleep.end-Date.now();
     if(left<=0){sleep.end=0;audio.pause();setTimeout(sleepRestore,400);toast('Sleep-Timer: Wiedergabe beendet');return;}
@@ -1216,6 +1226,7 @@ function PB(){
   return pb;
 }
 function pushNative(newTrack){
+  if(mc){mcPush(newTrack);return;}
   var P=PB();if(!P)return;
   try{
     if(!cur){P.update({stop:true}).catch(function(){});return;}
@@ -1244,7 +1255,10 @@ function initNative(){
   try{
     P.addListener('action',function(e){
       var a=e&&e.action;
-      if(a==='play'){if(audio.paused)togglePlay();}
+      if(mc&&a==='play')mcCmd('play');
+      else if(mc&&a==='pause')mcCmd('pause');
+      else if(mc&&a==='seek'&&isFinite(e.position))mcSeek(e.position/1000);
+      else if(a==='play'){if(audio.paused)togglePlay();}
       else if(a==='pause'){audio.pause();}
       else if(a==='next')next(false);
       else if(a==='prev')prev();
@@ -1481,6 +1495,7 @@ function searchExtraHTML(qq){
     if(pc.data)pc.data.forEach(function(x){if(!pseen[x.feedUrl]&&pcs.length<5){pseen[x.feedUrl]=1;pcs.push({feed:x.feedUrl,title:x.collectionName,sub:x.artistName||'Podcast',img:x.artworkUrl600||x.artworkUrl100||''});}});
   }
   if(pcs.length)h+='<div class="sec"><h3>Podcasts</h3></div>'+pcs.slice(0,5).map(function(x){return '<div class="row"><button class="rowmain" data-act="open" data-type="pc" data-key="'+esc(x.feed)+'"><div class="cov rc" style="background-image:url(\''+esc(x.img)+'\')"></div><span class="rt"><b>'+esc(x.title)+'</b><small>'+esc(x.sub)+'</small></span></button></div>';}).join('');
+  h+=mcSearchHTML(qq);
   listIds=keep;
   return h;
 }
@@ -1530,6 +1545,7 @@ function detailHTML(){
   if(view.detail&&view.detail.type==='spotpl')return spotEmbedHTML(view.detail.key);
   if(view.detail&&view.detail.type==='spapi')return spPlaylistHTML(view.detail.key);
   if(view.detail&&view.detail.type==='pc')return podcastHTML(view.detail.key);
+  if(view.detail&&view.detail.type==='mcu')return mcUserHTML(view.detail.key);
   if(view.detail&&view.detail.type==='rdn')return rdGroupHTML(view.detail.key);
   if(view.detail&&view.detail.type==='rdg')return rdGenreHTML(view.detail.key);
   if(view.detail&&view.detail.type==='nwp')return nwPageHTML(view.detail.key);
@@ -2056,12 +2072,13 @@ function renderMain(){
   else if(view.tab==='albums')h=albumsHTML();
   else if(view.tab==='folders')h=foldersHTML();
   else if(view.tab==='podcasts')h=podcastsHTML();
+  else if(view.tab==='mixcloud')h=mixcloudHTML();
   else if(view.tab==='neowake')h=neowakeHTML();
   else if(view.tab==='radio')h=radioHTML();
   else h=artistsHTML();
   m.innerHTML=h;rowsWatch();
 }
-var TABS=[['tracks','Titel'],['playlists','Playlists'],['albums','Alben'],['artists','Interpreten'],['podcasts','Podcasts'],['folders','Ordner']], LIBT={tracks:1,playlists:1,albums:1,artists:1,podcasts:1,folders:1}, lastLib='tracks';
+var TABS=[['tracks','Titel'],['playlists','Playlists'],['albums','Alben'],['artists','Interpreten'],['podcasts','Podcasts'],['mixcloud','Mixcloud'],['folders','Ordner']], LIBT={mixcloud:1,tracks:1,playlists:1,albums:1,artists:1,podcasts:1,folders:1}, lastLib='tracks';
 function renderTabs(){
   var t=$('#tabs');
   t.hidden=!!view.detail||!LIBT[view.tab];
@@ -2619,7 +2636,7 @@ function nwHomeHTML(){
     return '<button class="hc" data-act="open" data-type="nwa" data-key="'+esc(a.id)+'">'+(a.cover?'<div class="cov" style="background-image:url(\''+esc(a.cover)+'\')"></div>':'<div class="cov ph" style="--h:'+hue(a.title)+'">'+ic('wave')+'</div>')+'<b>'+esc(a.title)+'</b><small>Neowake</small></button>';
   }).join('')+'</div>';
 }
-var HOME_SECS=[['tiles','Schnellzugriff'],['neowake','Neowake'],['wrap','Jahresrückblick'],['radio','Radio-Favoriten'],['pods','Neue Podcast-Folgen'],['recent','Zuletzt gehört'],['albums','Deine Alben'],['artists','Deine Interpreten'],['playlists','Deine Playlists']];
+var HOME_SECS=[['tiles','Schnellzugriff'],['neowake','Neowake'],['wrap','Jahresrückblick'],['radio','Radio-Favoriten'],['pods','Neue Podcast-Folgen'],['mix','Mixcloud'],['recent','Zuletzt gehört'],['albums','Deine Alben'],['artists','Deine Interpreten'],['playlists','Deine Playlists']];
 function homeOrder(){var all=HOME_SECS.map(function(x){return x[0];}), o=(state.homeOrder||[]).filter(function(k){return all.indexOf(k)>-1;});all.forEach(function(k){if(o.indexOf(k)<0)o.push(k);});return o;}
 function homeSheet(){
   var o=homeOrder(), nm={};HOME_SECS.forEach(function(x){nm[x[0]]=x[1];});
@@ -2643,6 +2660,7 @@ function homeHTML(){
   S.wrap=wrapBanner();
   S.radio=radioHomeHTML();
   var pne=pcNewEpisodes();if(pne.length){var pids=pne.map(function(x){return pcSong(x.pod,x.ep);});rdLists.ph=pids;S.pods='<div class="sec"><h3>Neue Podcast-Folgen</h3><button data-act="nav" data-n="lib" data-t="podcasts">Alle anzeigen</button></div><div class="hrow">'+pne.map(function(x,i){return '<button class="hc" data-act="rdplay" data-k="ph" data-i="'+i+'"><div class="cov" style="background-image:url(\''+esc(x.ep.img||x.pod.img||'')+'\')"></div><b>'+esc(x.ep.title)+'</b><small>'+esc(x.pod.title)+'</small></button>';}).join('')+'</div>';}
+  S.mix=mcHomeHTML();
   if(songs.length){
   var recent=smartList('recent').slice(0,12), pool=recent.length?recent:smartList('new').slice(0,12);
   listIds=pool.map(function(s){return s.id;});
@@ -3318,6 +3336,7 @@ var HELP=[
  ['Radio: Titel, Verlauf, Merkliste','Im Player zeigt Fox Musik Titel, Interpret und Cover des laufenden Lieds. Das Herz merkt das Lied in der <b>Merkliste</b> (Bibliothek → Playlists). <b>Verlauf</b> zeigt, was gelaufen ist, bei verknüpften Sendern die Playlist der letzten sieben Tage. Läuft ein gemerktes Lied auf einem dieser Sender, meldet sich die App.'],
  ['Radio zurückspulen','Beim Radio kannst du pausieren und später genau dort weiterhören. Unter dem Player stehen „−5 Min“, „−30 s“ und „+30 s“. „Live“ zeigt, wie weit du zurückliegst, und springt mit einem Tipp zum laufenden Programm. Zurück geht es bis zum Einschalten des Senders, höchstens etwa 2 Stunden. Nach 30 Minuten Pause hört die App auf mitzuschreiben, damit keine Daten verbraucht werden. Hakt ein Sender damit, schalte es unter Einstellungen → Wiedergabe aus.'],
  ['Radio aufnehmen','<b>Aufnehmen</b> im Player speichert den Sender unter Musik → Fox Radio. Fox Musik teilt die Aufnahme danach automatisch in einzelne Lieder (einstellbar unter Einstellungen → Wiedergabe), sonst geht das im Titel-Menü der Aufnahme. Jingles und Ansagen fallen dabei weg, angeschnittene Lieder am Anfang und Ende sind markiert. Feste Zeiten planst du unter Einstellungen → Wecker & Zeitpläne → Radio-Aufnahme planen.'],
+ ['Mixcloud','DJ-Mixe und Radiosendungen findest du unter Bibliothek → Mixcloud. Du kannst nach Mixen und DJs suchen oder einen Mixcloud-Link einfügen. Gespielt wird im Mixcloud-Player unten; die Stelle merkt sich die App. Equalizer, Aufnahme und Download gehen dort nicht, weil Mixcloud die Tonspur nicht herausgibt.'],
  ['Podcasts und Hörbücher','Podcasts abonnierst du unter Bibliothek → Podcasts. Bei langen Titeln merkt sich die App die Stelle, und es gibt Knöpfe für 15 Sekunden zurück und vor. Das Tempo für Podcasts und Hörbücher stellst du getrennt von der Musik ein.'],
  ['Klang','Einstellungen → Equalizer & Lautstärke. Unter <b>Klang-Effekte</b> gibt es Raumklang, Höhen auffrischen und den Hörtest. Klingt etwas seltsam, hilft dort „Klang zurücksetzen“. Radio und Radio-Aufnahmen laufen immer ohne Effekte.'],
  ['Wecker, Einschlafen, Sleep-Timer','Einstellungen → Wecker & Zeitpläne: Musik-Wecker, Einschlaf-Session und geplante Aufnahme. Der Sleep-Timer steht ganz oben in den Einstellungen.'],
@@ -3722,6 +3741,187 @@ function podcastsHTML(){
   if(!state.pods.length)return h+'<p class="none">Suche oben nach einem Podcast und tippe auf „Abonnieren“.</p>';
   setTimeout(function(){pcRefreshAll(false);},300);
   return h+state.pods.map(function(p){var n=pcNewCount(p);return '<div class="row"><button class="rowmain" data-act="open" data-type="pc" data-key="'+esc(p.feed)+'"><div class="cov rc" style="background-image:url(\''+esc(p.img||'')+'\')"></div><span class="rt"><b>'+esc(p.title)+'</b><small>'+(n?'<span class="pcnew">'+n+' neu</span> ':'')+esc(p.author||'Podcast')+'</small></span></button></div>';}).join('');
+}
+/* ---------- Mixcloud: Suche über die offene Schnittstelle, Ton über den offiziellen Player ----------
+   Mixcloud gibt keine Tonspuren heraus. Der Player läuft als eigener Rahmen unten in der App und muss sichtbar bleiben.
+   Gesteuert wird er per Nachricht, dafür muss kein fremder Code in die App geladen werden. */
+var MC_API='https://api.mixcloud.com', MC_W='https://player-widget.mixcloud.com';
+var mc=null, mcQ='', mcKind='cloudcast', mcList='hot', mcC={}, mcLists={}, mcN=0;
+var MC_GEN=['House','Techno','Deep House','Trance','Drum & Bass','Hip-Hop','Chillout','Ambient','Jazz','Soul','Disco','Reggae','80s'];
+function mcItem(c){
+  var u=c.user||{}, p=c.pictures||{};if(!c.key||!c.name)return null;
+  return {k:c.key,t:c.name,u:u.username||c.key.split('/')[1]||'',un:u.name||u.username||'',img:p.large||p.medium||'',d:+c.audio_length||0,at:Date.parse(c.created_time||'')||0};
+}
+function mcUser(c){var p=c.pictures||{};return c.username?{k:c.username,n:c.name||c.username,img:p.large||p.medium||''}:null;}
+// Liste laden und merken (30 Minuten); Fehler nach einer Minute erneut versuchen
+function mcLoad(url){
+  var c=mcC[url];
+  if(c&&(c.loading||Date.now()-c.at<(c.err?60000:1800000)))return c;
+  c=mcC[url]={loading:!(c&&c.data),data:(c&&c.data)||null,at:Date.now()};
+  cvGet(url).then(function(j){if(j.error)throw new Error(j.error.message||'Mixcloud antwortet nicht');c.data=j.data||[];c.next=mcNextUrl(j);}).catch(function(e){c.err=spMsg(e);}).then(function(){c.loading=false;mcRedraw();});
+  return c;
+}
+function mcNextUrl(j){var n=(j.paging&&j.paging.next)||'';return n.indexOf(MC_API+'/')===0?n:'';}
+function mcRedraw(){if(view.tab==='mixcloud'||q||(view.detail&&view.detail.type==='mcu'))renderMain();}
+function mcMore(url){
+  var c=mcC[url];if(!c||!c.next||c.more)return;c.more=true;mcRedraw();
+  cvGet(c.next).then(function(j){var seen={};c.data.forEach(function(x){seen[x.key]=1;});c.data=c.data.concat((j.data||[]).filter(function(x){return !seen[x.key];}));c.next=mcNextUrl(j);}).catch(function(e){toast('Mehr laden ging nicht: '+spMsg(e));}).then(function(){c.more=false;mcRedraw();});
+}
+function mcCov(img,cls){return '<div class="cov '+cls+'"'+(img?' style="background-image:url(\''+esc(img)+'\')"':'')+'></div>';}
+function mcFavd(k){return state.mcFav.some(function(x){return x.k===k;});}
+function mcRows(key,items){
+  mcLists[key]=items;
+  return items.map(function(x,i){
+    var r=state.mcRec.filter(function(y){return y.k===x.k;})[0], f=mcFavd(x.k);
+    return '<div class="row'+(mc&&mc.it.k===x.k?' now':'')+'"><button class="rowmain" data-act="mcplay" data-k="'+key+'" data-i="'+i+'">'+mcCov(x.img,'rc')+'<span class="rt"><b>'+esc(x.t)+'</b><small>'+esc(x.un)+(x.d?' · '+mcDur(x.d):'')+(r&&r.p>30?' · weiter bei '+mcTime(r.p):'')+'</small></span></button><button class="ib'+(f?' fav-on':'')+'" data-act="mcfav" data-k="'+key+'" data-i="'+i+'" aria-label="'+(f?'Nicht mehr merken':'Mix merken')+'">'+ic('heart',f)+'</button></div>';
+  }).join('');
+}
+function mcDur(s){var m=Math.max(1,Math.round(s/60));return m<60?m+' Min.':Math.floor(m/60)+' Std.'+(m%60?' '+m%60+' Min.':'');}
+function mcTime(s){s=Math.round(s);var hh=Math.floor(s/3600);return hh?hh+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'):fmt(s);}
+function mcUserRows(l){return l.map(function(u){return '<div class="row"><button class="rowmain" data-act="open" data-type="mcu" data-key="'+esc(u.k)+'">'+mcCov(u.img,'rc round')+'<span class="rt"><b>'+esc(u.n)+'</b><small>DJ auf Mixcloud</small></span></button></div>';}).join('');}
+function mcResult(url,key,users){
+  var c=mcLoad(url);
+  if(!c.data)return c.loading?'<p class="none">Lade …</p>':'<p class="none">Mixcloud ist gerade nicht erreichbar: '+esc(c.err||'')+'</p>';
+  var l=c.data.map(users?mcUser:mcItem).filter(Boolean);
+  if(!l.length)return '<p class="none">Nichts gefunden.</p>';
+  return (users?mcUserRows(l):mcRows(key,l))+(c.next?'<div class="bar" style="justify-content:center"><button class="pill" data-act="mcmore" data-u="'+esc(url)+'">'+(c.more?'Lade …':'Mehr laden')+'</button></div>':'');
+}
+function mcSUrl(t,kind){return MC_API+'/search/?q='+encodeURIComponent(t)+'&type='+kind+'&limit=30';}
+function mixcloudHTML(){
+  function chip(act,l,label,on){return '<button class="pill'+(on?' pri':'')+'" data-act="'+act+'" data-l="'+l+'">'+label+'</button>';}
+  var h='<form class="nwsearch" data-form="mcs"><input id="mcq" type="search" placeholder="Mix, DJ oder Mixcloud-Link …" value="'+esc(mcQ)+'" autocomplete="off" enterkeyhint="search"><button class="btn" type="submit">'+ic('search')+'Suchen</button></form>';
+  if(mcQ)return h+'<div class="mcchips">'+chip('mckind','cloudcast','Mixe',mcKind==='cloudcast')+chip('mckind','user','DJs',mcKind==='user')+'<button class="pill" data-act="mcclear">Zurücksetzen</button></div>'+mcResult(mcSUrl(mcQ,mcKind),'q',mcKind==='user');
+  h+='<div class="mcchips">'+MC_GEN.map(function(g){return '<button class="pill" data-act="mcfind" data-q="'+esc(g)+'">'+esc(g)+'</button>';}).join('')+'</div>';
+  if(state.mcRec.length)h+='<div class="sec"><h3>Zuletzt gehört</h3></div>'+mcRows('rec',state.mcRec.slice(0,4));
+  var nw=mcNews();if(nw.length)h+='<div class="sec"><h3>Neu von deinen DJs</h3></div>'+mcRows('new',nw);
+  if(state.mcFav.length)h+='<div class="sec"><h3>Gemerkte Mixe</h3></div>'+mcRows('fav',state.mcFav.slice());
+  if(state.mcUsers.length)h+='<div class="sec"><h3>Deine DJs</h3></div>'+mcUserRows(state.mcUsers);
+  h+='<div class="sec"><h3>Entdecken</h3></div><div class="mcchips" style="padding-top:0">'+chip('mclist','hot','Angesagt',mcList==='hot')+chip('mclist','popular','Beliebt',mcList==='popular')+chip('mclist','new','Neu',mcList==='new')+'</div>';
+  return h+mcResult(MC_API+(mcList==='hot'?'/popular/hot/':mcList==='new'?'/new/':'/popular/')+'?limit=30','top');
+}
+function mcCasts(u){return MC_API+'/'+encodeURIComponent(u)+'/cloudcasts/?limit=30';}
+function mcNews(){
+  var out=[];
+  state.mcUsers.slice(0,10).forEach(function(u){var c=mcLoad(mcCasts(u.k));(c.data||[]).slice(0,3).map(mcItem).forEach(function(x){if(x&&Date.now()-x.at<21*864e5)out.push(x);});});
+  return out.sort(function(a,b){return b.at-a.at;}).slice(0,6);
+}
+function mcUserHTML(u){
+  var c=mcLoad(mcCasts(u)), f=state.mcUsers.filter(function(x){return x.k===u;})[0], us=c.data&&c.data[0]&&c.data[0].user, i=(us&&mcUser(us))||f||{k:u,n:u,img:''};
+  return '<div class="dhead">'+mcCov(i.img,'dc')+'<div class="dtxt"><h2>'+esc(i.n)+'</h2><p>Mixcloud</p></div></div><div class="bar"><button class="pill'+(f?'':' pri')+'" data-act="mcfollow" data-k="'+esc(u)+'">'+(f?ic('check')+'Gemerkt':ic('plus')+'DJ merken')+'</button></div>'+mcResult(mcCasts(u),'u');
+}
+function mcFollow(u){
+  var had=state.mcUsers.some(function(x){return x.k===u;});
+  if(had)state.mcUsers=state.mcUsers.filter(function(x){return x.k!==u;});
+  else{var c=mcC[mcCasts(u)], us=c&&c.data&&c.data[0]&&c.data[0].user;state.mcUsers.unshift((us&&mcUser(us))||{k:u,n:u,img:''});}
+  saveState();toast(had?'DJ entfernt':'Neue Mixe erscheinen jetzt unter Mixcloud');renderMain();
+}
+function mcFavToggle(x){
+  if(!x)return;var had=mcFavd(x.k);
+  if(had)state.mcFav=state.mcFav.filter(function(y){return y.k!==x.k;});else state.mcFav.unshift({k:x.k,t:x.t,u:x.u,un:x.un,img:x.img,d:x.d,at:x.at});
+  saveState();mcUi();renderMain();toast(had?'Mix nicht mehr gemerkt':'Mix gemerkt');
+}
+// Suchwort oder eingefügter Link (Mix oder DJ-Seite)
+function mcFind(t){
+  var m=String(t||'').match(/mixcloud\.com\/([^\/?#\s]+)(?:\/([^\/?#\s]+))?/i);
+  if(!m){mcQ=t||'';renderMain();$('#main').scrollTop=0;return;}
+  var u=m[1], sl=m[2];try{u=decodeURIComponent(u);if(sl)sl=decodeURIComponent(sl);}catch(e){}
+  if(!sl||/^(uploads|favorites|listens|playlists|stream|followers|following)$/i.test(sl)){go(function(){view.detail={type:'mcu',key:u};});return;}
+  cvGet(MC_API+'/'+encodeURIComponent(u)+'/'+encodeURIComponent(sl)+'/').then(function(j){var x=mcItem(j);if(!x)throw new Error('Mix nicht gefunden');mcPlay(x,'',0);}).catch(function(e){toast('Link ließ sich nicht öffnen: '+spMsg(e));});
+}
+function mcHomeHTML(){
+  var seen={}, l=state.mcRec.concat(state.mcFav).filter(function(x){if(seen[x.k])return false;seen[x.k]=1;return true;}).slice(0,12);
+  if(!l.length)return '';mcLists.home=l;
+  return '<div class="sec"><h3>Mixcloud</h3><button data-act="nav" data-n="lib" data-t="mixcloud">Alle anzeigen</button></div><div class="hrow">'+l.map(function(x,i){return '<button class="hc" data-act="mcplay" data-k="home" data-i="'+i+'">'+mcCov(x.img,'')+'<b>'+esc(x.t)+'</b><small>'+esc(x.un)+'</small></button>';}).join('')+'</div>';
+}
+function mcSearchHTML(qq){
+  if(!nwGQ||nwGQ.toLowerCase()!==qq.toLowerCase())return '';
+  var c=mcLoad(mcSUrl(qq,'cloudcast')), l=(c.data||[]).map(mcItem).filter(Boolean).slice(0,5);
+  return l.length?'<div class="sec"><h3>Mixcloud</h3></div>'+mcRows('gs',l):'';
+}
+function mcShare(x){
+  var u='https://www.mixcloud.com'+x.k, txt='🎧 '+x.t+' – '+x.un+'\n'+u, P=UPDP();
+  if(P&&P.shareText)P.shareText({text:txt,title:'Mix teilen'}).catch(function(){});
+  else if(navigator.share)navigator.share({text:txt}).catch(function(){});
+  else try{navigator.clipboard.writeText(txt);toast('In die Zwischenablage kopiert');}catch(e){}
+}
+function mcOpenWeb(k){var u='https://www.mixcloud.com'+k, P=UPDP();if(P&&P.openUrl)P.openUrl({url:u}).catch(function(){toast('Mixcloud lässt sich nicht öffnen.');});else window.open(u,'_blank');}
+/* Player */
+function mcPlay(it,key,i,list){
+  if(!it)return;
+  if(mc&&mc.it.k===it.k&&!mc.err){mcToggle();return;}
+  mcSave();if(mc)clearTimeout(mc.to);
+  if(audio&&!audio.paused)audio.pause();
+  spPauseQuiet();nwPauseQuiet();closePlayer();
+  var r=state.mcRec.filter(function(x){return x.k===it.k;})[0], from=r&&r.p>30&&(!it.d||r.p<it.d-60)?r.p:0;
+  mc={it:it,list:list||(mcLists[key]||[]).slice(),i:i||0,pos:from,dur:it.d||0,from:from,playing:false,ready:false,at:0};
+  state.mcRec=[{k:it.k,t:it.t,u:it.u,un:it.un,img:it.img,d:it.d,at:it.at,p:from}].concat(state.mcRec.filter(function(x){return x.k!==it.k;})).slice(0,30);
+  saveStatsSoon();
+  var f=document.createElement('iframe');
+  f.title='Mixcloud-Player';f.allow='autoplay; encrypted-media';
+  f.src=MC_W+'/?hide_cover=1&mini=1&light='+(isDark()?'0':'1')+'&feed='+encodeURIComponent(it.k);
+  f.onload=function(){if(mc&&mc.f===f)mcPost({type:'getApi'});};
+  mc.f=f;$('#mcFrame').replaceChildren(f);
+  var me=mc;mc.to=setTimeout(function(){if(mc===me&&!me.ready){diag('Mixcloud','Player antwortet nicht: '+it.k);toast('Der Mixcloud-Player lädt nicht. Prüfe die Internetverbindung.');}},15000);
+  document.body.classList.add('mcopen');$('#mcDock').hidden=false;
+  mcUi();mcPush(true);renderMain();
+}
+function mcUi(){if(!mc)return;$('#mcT').textContent=mc.it.t;$('#mcA').textContent=mc.it.un+' · Mixcloud';var b=$('#mcHeart'), f=mcFavd(mc.it.k);b.innerHTML=ic('heart',f);b.classList.toggle('fav-on',f);}
+function mcPost(o){try{mc.f.contentWindow.postMessage(JSON.stringify(o),MC_W);}catch(e){}}
+function mcCmd(name,args){if(!mc||!mc.ready)return 0;mcPost({type:'method',data:{methodId:++mcN,methodName:name,args:args||[]}});return mcN;}
+function mcPause(){if(mc&&mc.playing)mcCmd('pause');}
+function mcToggle(){mcCmd(mc.playing?'pause':'play');}
+function mcSeek(s){if(!mc)return;s=Math.round(Math.max(0,mc.dur?Math.min(s,mc.dur-2):s));mc.sk=mcCmd('seek',[s]);mc.skTo=s;}
+function mcNext(){if(mc.list[mc.i+1])mcPlay(mc.list[mc.i+1],'',mc.i+1,mc.list);else toast('Kein weiterer Mix in dieser Liste');}
+function mcSave(){if(mc&&state.mcRec[0]&&state.mcRec[0].k===mc.it.k){state.mcRec[0].p=Math.round(mc.pos);saveStatsSoon();}}
+function mcClose(){
+  if(!mc)return;mcSave();clearTimeout(mc.to);mc=null;
+  $('#mcFrame').replaceChildren();$('#mcDock').hidden=true;document.body.classList.remove('mcopen');
+  updateTransport();pushNative(true);renderMain();
+}
+// Benachrichtigung, Sperrbildschirm und Medientasten
+function mcPush(fresh){
+  var it=mc.it, me=mc;
+  if(fresh)try{navigator.mediaSession.metadata=new MediaMetadata({title:it.t,artist:it.un,album:'Mixcloud',artwork:it.img?[{src:it.img}]:[]});}catch(e){}
+  var P=PB();if(!P)return;
+  P.update({title:it.t,artist:it.un,album:'Mixcloud',duration:Math.round(mc.dur*1000),position:Math.round(mc.pos*1000),playing:mc.playing,speed:1,lock:state.lock,newTrack:!!fresh}).catch(function(){});
+  if(fresh&&it.img)coverB64({coverUrl:it.img}).then(function(b){if(b&&mc===me)P.setCover({data:b}).catch(function(){});});
+}
+// Sleep-Timer: letzte Minute leiser, dann Pause. true = Mixcloud hat sich darum gekümmert
+function mcSleep(){
+  if(!mc.playing)return false;
+  var left=sleep.end?sleep.end-Date.now():1e9;
+  if(left<=0){sleep.end=0;mcCmd('pause');toast('Sleep-Timer: Wiedergabe beendet');}
+  else if(left<SLEEP_FADE){var k=left/SLEEP_FADE;mc.fv=1;mcCmd('setVolume',[Math.max(0.01,k*k)]);}
+  else if(mc.fv){mc.fv=0;mcCmd('setVolume',[1]);}
+  return true;
+}
+window.addEventListener('message',function(e){
+  if(!mc||e.origin!==MC_W||e.source!==mc.f.contentWindow||typeof e.data!=='string')return;
+  var m;try{m=JSON.parse(e.data);}catch(x){return;}
+  if(!m||m.mixcloud!=='playerWidget')return;
+  var d=m.data||{}, a=d.args||[];
+  if(m.type==='ready')mcPost({type:'getApi'});
+  else if(m.type==='api'){if(mc.ready)return;mc.ready=true;clearTimeout(mc.to);mcCmd('play');}
+  else if(m.type==='methodResponse'){if(d.methodId===mc.sk){if(d.value===false)toast('Mixcloud erlaubt das Springen bei diesem Mix nicht');else{mc.pos=mc.skTo;mcSave();mcPush();}}}
+  else if(m.type==='event')mcEvent(d.eventName,a);
+});
+function mcEvent(n,a){
+  if(n==='play'){
+    mc.playing=true;mc.err=false;
+    if(audio&&!audio.paused)audio.pause();
+    if(mc.from){var s=mc.from;mc.from=0;mcSeek(s);toast('Weiter bei '+mcTime(s));}
+    mcPush();
+  }else if(n==='pause'){mc.playing=false;if(mc.fv){mc.fv=0;mcCmd('setVolume',[1]);}mcSave();mcPush();}
+  else if(n==='progress'){
+    if(mc.from)return;
+    mc.pos=+a[0]||0;if(+a[1]>0)mc.dur=+a[1];
+    if(Date.now()-mc.at>10000){mc.at=Date.now();mcSave();mcPush();}
+  }else if(n==='ended'){
+    mc.playing=false;mc.pos=0;mcSave();
+    if(sleep.track){sleep.track=false;toast('Sleep-Timer: Wiedergabe beendet');mcPush();}
+    else if(mc.list[mc.i+1])mcNext();
+    else mcPush();
+  }else if(n==='error'){mc.playing=false;mc.err=true;diag('Mixcloud','Fehler bei '+mc.it.k);toast('Dieser Mix lässt sich hier nicht abspielen. Manche gibt es nur für Abonnenten.');mcPush();}
 }
 function podcastHTML(feed){
   var c=pcLoad(feed), sub=state.pods.some(function(x){return x.feed===feed;});
@@ -4636,7 +4836,7 @@ async function backupText(){
   Object.keys(state.stats||{}).forEach(note);
   var data={app:'fox-musik',v:1,date:new Date().toISOString(),favs:state.favs,playlists:state.playlists,stats:state.stats||{},spl:state.spl||[],
     radioFav:state.radioFav||[],
-    alarms:alList(),ui:state.ui,wifiOnly:state.wifiOnly,rgOn:state.rgOn,lnMap:state.lnMap,autoDev:state.autoDev,devs:state.devs,homeOrder:state.homeOrder,homeHide:state.homeHide,rdOrb:state.rdOrb,recs:state.recs,fx:state.fx,tags:state.tags,yr:state.yr,eqDev:state.eqDev,hideDirs:state.hideDirs,pods:state.pods,podAuto:state.podAuto,pos:state.pos,accent:state.accent,level:state.level,
+    alarms:alList(),ui:state.ui,wifiOnly:state.wifiOnly,rgOn:state.rgOn,lnMap:state.lnMap,autoDev:state.autoDev,devs:state.devs,homeOrder:state.homeOrder,homeHide:state.homeHide,mcFav:state.mcFav,mcUsers:state.mcUsers,mcRec:state.mcRec,rdOrb:state.rdOrb,recs:state.recs,fx:state.fx,tags:state.tags,yr:state.yr,eqDev:state.eqDev,hideDirs:state.hideDirs,pods:state.pods,podAuto:state.podAuto,pos:state.pos,accent:state.accent,level:state.level,
     wish:state.wish||[],rdHist:state.rdHist||{},edits:edits,covers:covers,lyrics:lyrics,
     settings:{eq:state.eq,speed:state.speed,speedLong:state.speedLong,gapless:state.gapless,eqPer:state.eqPer,fade:state.fade,skip:state.skip,lock:state.lock,autoUpd:state.autoUpd,shuffle:state.shuffle,repeat:state.repeat},songs:all};
   return JSON.stringify(data);
@@ -4728,6 +4928,7 @@ async function applyBackup(text){
   bkExtra=(ne?' · '+ne+' bearbeitete Titel':'')+(nc?' · '+nc+' Cover':'')+(nl?' · '+nl+' Liedtexte':'');
   (d.hideDirs||[]).forEach(function(x){if(state.hideDirs.indexOf(x)<0)state.hideDirs.push(x);});
   if(d.podAuto)Object.keys(d.podAuto).forEach(function(k){state.podAuto[k]=d.podAuto[k];});
+  ['mcFav','mcUsers','mcRec'].forEach(function(n){(d[n]||[]).forEach(function(x){if(x&&x.k&&!state[n].some(function(y){return y.k===x.k;}))state[n].push(x);});});
   if(d.pos)Object.keys(d.pos).forEach(function(k){if(!state.pos[k])state.pos[k]=d.pos[k];});
   if(d.accent){state.accent=d.accent;applyAccent();}
   if(typeof d.level==='boolean')state.level=d.level;
@@ -4995,6 +5196,9 @@ function handleSheet(act,el){
     case 'dupall':{(async function(){var gs=dupGroups(), n=0;for(var gi=0;gi<gs.length;gi++){var g=gs[gi];await dupMerge(g[0],g.slice(1));n+=g.length-1;}closeSheet();toast(n+' doppelte Titel entfernt. Die Dateien auf dem Handy bleiben erhalten.');})();break;}
     case 'lyrbatch':closeSheet();lyrBatch();break;
     case 'hiddendirs':hiddenDirsSheet();break;
+    case 'mcuser':closeSheet();if(mc){var mu=mc.it.u;go(function(){view.detail={type:'mcu',key:mu};});}break;
+    case 'mcshare':closeSheet();if(mc)mcShare(mc.it);break;
+    case 'mcweb':closeSheet();if(mc)mcOpenWeb(mc.it.k);break;
     case 'unhidedir':{var ud=el.dataset.d;state.hideDirs=state.hideDirs.filter(function(x){return x!==ud;});saveState();toast('„'+dirName(ud).split('/').pop()+'“ wird wieder angezeigt');if(isNative())scanDevice(false);hiddenDirsSheet();renderMain();break;}
     case 'themeauto':state.theme='auto';applyTheme();saveState();settingsSheet();break;
     case 'bkexport':exportBackup();break;
@@ -5100,6 +5304,19 @@ document.addEventListener('click',function(e){
       saveState();renderMain();break;}
     case 'rdplayfav':{listIds=state.radioFav.map(rdSong);startQueue(listIds,parseInt(el.dataset.i,10)||0);break;}
     case 'rdclear':rdQ='';renderMain();break;
+    case 'mcplay':mcPlay((mcLists[el.dataset.k]||[])[+el.dataset.i],el.dataset.k,+el.dataset.i);break;
+    case 'mcfind':mcFind(el.dataset.q);break;
+    case 'mclist':mcQ='';mcList=el.dataset.l;renderMain();break;
+    case 'mckind':mcKind=el.dataset.l;renderMain();break;
+    case 'mcclear':mcQ='';renderMain();break;
+    case 'mcmore':mcMore(el.dataset.u);break;
+    case 'mcfav':mcFavToggle((mcLists[el.dataset.k]||[])[+el.dataset.i]);break;
+    case 'mcfollow':mcFollow(el.dataset.k);break;
+    case 'mcheart':if(mc)mcFavToggle(mc.it);break;
+    case 'mcback':if(mc)mcSeek(Math.max(0,mc.pos-15));break;
+    case 'mcfwd':if(mc)mcSeek(mc.pos+15);break;
+    case 'mcclose':mcClose();break;
+    case 'mcinfo':if(mc)openSheet('<div class="shead"><div class="rt"><b>'+esc(mc.it.t)+'</b><small>'+esc(mc.it.un)+' · Mixcloud</small></div></div>'+sItem('mcuser','user','Alle Mixe von '+esc(mc.it.un))+sItem('mcshare','share','Teilen')+sItem('mcweb','cloud','Auf Mixcloud öffnen'));break;
     case 'pcclear':pcQ='';renderMain();break;
     case 'pcrefresh':pcRefreshAll(true);toast('Suche nach neuen Folgen …');break;
     case 'pcsub':{var ff=el.dataset.f, pc=pcCache['f:'+ff];
@@ -5168,7 +5385,7 @@ document.addEventListener('click',function(e){
 $('#files').addEventListener('change',function(e){var f=Array.prototype.slice.call(e.target.files);e.target.value='';addFiles(f);});
 var nwGQ='', nwGQT=null;
 $('#q').addEventListener('input',function(e){q=e.target.value.trim();rowsLimit=150;$('#main').scrollTop=0;renderMain();clearTimeout(nwGQT);nwGQT=setTimeout(function(){var v=q.length>=3?q:'';if(v!==nwGQ){nwGQ=v;renderMain();}},700);});
-document.addEventListener('submit',function(e){var f=e.target;if(f&&f.dataset&&f.dataset.form==='pcs'){e.preventDefault();var pi=$('#pcq');pcQ=((pi&&pi.value)||'').trim();if(pi)pi.blur();renderMain();return;}if(f&&f.dataset&&f.dataset.form==='rds'){e.preventDefault();var ri=$('#rdq');rdQ=((ri&&ri.value)||'').trim();if(ri)ri.blur();renderMain();return;}if(f&&f.dataset&&f.dataset.form==='nws'){e.preventDefault();var i=$('#nwq');nwQ=((i&&i.value)||'').trim();if(i)i.blur();renderMain();}});
+document.addEventListener('submit',function(e){var f=e.target;if(f&&f.dataset&&f.dataset.form==='mcs'){e.preventDefault();var mi=$('#mcq');mcFind(((mi&&mi.value)||'').trim());if(mi)mi.blur();return;}if(f&&f.dataset&&f.dataset.form==='pcs'){e.preventDefault();var pi=$('#pcq');pcQ=((pi&&pi.value)||'').trim();if(pi)pi.blur();renderMain();return;}if(f&&f.dataset&&f.dataset.form==='rds'){e.preventDefault();var ri=$('#rdq');rdQ=((ri&&ri.value)||'').trim();if(ri)ri.blur();renderMain();return;}if(f&&f.dataset&&f.dataset.form==='nws'){e.preventDefault();var i=$('#nwq');nwQ=((i&&i.value)||'').trim();if(i)i.blur();renderMain();}});
 var seek=$('#seek');
 seek.addEventListener('input',function(){
   seeking=true;
@@ -5358,12 +5575,13 @@ function miniSp(){return src==='sp'&&!!(spNow&&spNow.item);}
 function spPauseQuiet(){if(spOn()&&spNow&&spNow.is_playing){spNow.is_playing=false;spWasPlaying=false;spApi('/me/player/pause',{method:'PUT'}).catch(function(){});}}
 function nwPauseQuiet(){var P=UPDP();if(P&&P.neowakeControl&&nwWasPlaying){nwWasPlaying=false;P.neowakeControl({cmd:'pause'}).catch(function(){});}}
 function srcFoxStarted(){
+  mcClose();
   spPauseQuiet();nwPauseQuiet();
   if(src!=='fox'){src='fox';tintKey='';if(cur)updateNow();}
 }
 function srcSpStarted(){
   if(audio&&!audio.paused)audio.pause();
-  nwPauseQuiet();src='sp';
+  mcPause();nwPauseQuiet();src='sp';
 }
 function spMiniCtl(w){
   if(spNow&&w==='toggle'){spNow.is_playing=!spNow.is_playing;renderSpMini();}
@@ -5388,7 +5606,7 @@ async function srcTick(){
     // Neowake-Fenster
     var P=UPDP(), nwPlaying=false;
     if(P&&P.neowakeState){try{var r=await P.neowakeState();var s=r&&r.state?JSON.parse(r.state):null;nwPlaying=!!(r&&r.open&&s&&s.playing);}catch(e){}}
-    if(nwPlaying&&!nwWasPlaying){nwWasPlaying=true;if(audio&&!audio.paused)audio.pause();spPauseQuiet();}
+    if(nwPlaying&&!nwWasPlaying){nwWasPlaying=true;mcPause();if(audio&&!audio.paused)audio.pause();spPauseQuiet();}
     nwWasPlaying=nwPlaying;
     // Spotify
     if(spOn()){
@@ -5398,7 +5616,7 @@ async function srcTick(){
       if(playing&&!spWasPlaying){
         // Spotify wurde gestartet (auch direkt in der Spotify-App): die anderen pausieren
         if(audio&&!audio.paused)audio.pause();
-        nwPauseQuiet();src='sp';
+        mcPause();nwPauseQuiet();src='sp';
       }
       spWasPlaying=playing;spNow=p;
       if(src==='sp'){
@@ -5432,7 +5650,7 @@ render();
     if(saved){
       state.playlists=saved.playlists||[];state.favs=saved.favs||[];
       state.shuffle=!!saved.shuffle;state.repeat=saved.repeat||0;state.hidden=saved.hidden||[];
-      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdRp=saved.rdRp||{};state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
+      state.stats=saved.stats||{};state.nwDl=saved.nwDl||{};state.radioFav=saved.radioFav||[];state.pods=saved.pods||[];state.podSeen=saved.podSeen||{};state.podAuto=saved.podAuto||{};state.podCache=saved.podCache||{};state.rdIcons=saved.rdIcons||{};state.alarm=saved.alarm||null;state.alarms=saved.alarms||null;state.pos=saved.pos||{};state.accent=saved.accent||'orange';state.level=!!saved.level;if(saved.eq&&Array.isArray(saved.eq.g)){state.eq=saved.eq;if(typeof state.eq.boost!=='number')state.eq.boost=0;}state.fx2=!!saved.fx2;if(!state.fx2){state.fx2=true;if(state.eq.boost===6){state.eq.boost=0;setTimeout(function(){toast('Klang verbessert: Der Lautstärke-Boost war ab Werk auf +6 dB und hat die Musik gedrückt. Er ist jetzt aus.');},3500);}setTimeout(saveState,4000);}state.autoUpd=saved.autoUpd!==false;state.wish=saved.wish||[];state.spl=saved.spl||[];state.theme=saved.theme||'auto';state.tags=saved.tags||{};state.recSplitMode=typeof saved.recSplitMode==='number'?saved.recSplitMode:1;state.ts=saved.ts!==false;state.ui=saved.ui||1;state.wifiOnly=!!saved.wifiOnly;state.rgOn=!!saved.rgOn;state.lnMap=saved.lnMap||{};state.rdBytes=saved.rdBytes||{};state.autoDev=saved.autoDev||{};state.devs=saved.devs||[];state.wishAlert=saved.wishAlert!==false;state.homeOrder=saved.homeOrder||[];state.homeHide=saved.homeHide||{};state.rdOrb=saved.rdOrb||{};state.rdRp=saved.rdRp||{};state.mcFav=saved.mcFav||[];state.mcUsers=saved.mcUsers||[];state.mcRec=saved.mcRec||[];state.rdHist=saved.rdHist||{};state.recs=saved.recs||{};state.fx=saved.fx||{sp:0,ex:0,prof:null};state.yr=saved.yr||{};state.eqDev=saved.eqDev||{};state.eqPer=saved.eqPer!==false;state.hideDirs=saved.hideDirs||[];state.speed=saved.speed||1;state.speedLong=saved.speedLong||1;state.gapless=saved.gapless!==false;state.fade=saved.fade||0;state.skip=!!saved.skip;state.lock=saved.lock!==false;
     }
   }catch(e){db=null;toast('Speichern ist hier nicht möglich. Titel bleiben nur bis zum Schließen erhalten.');}
   ready=true;

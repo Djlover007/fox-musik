@@ -2,3 +2,4 @@ node_modules/
 app/
 dist/
 tests/e2e-fehler.png
+tests/mixcloud-live.png

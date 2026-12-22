@@ -511,6 +511,13 @@ app.whenReady().then(() => {
   ts.setCache(cache);
   UA = session.defaultSession.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?fox-musik\/\S+/i, '');
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => (perm === 'media' || perm === 'speaker-selection') && String(origin).startsWith('app://fox'));
+  // Mixcloud erlaubt seinen Player auf allen Seiten ("frame-ancestors *"). Der Stern gilt aber nur für http-Seiten,
+  // nicht für app://. Nur diese allgemeine Freigabe wird auf die App ausgeweitet, ein echtes Verbot bleibt bestehen.
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://player-widget.mixcloud.com/*'] }, (d, cb) => {
+    const rh = Object.assign({}, d.responseHeaders);
+    for (const k of Object.keys(rh)) if (/^content-security-policy$/i.test(k)) rh[k] = rh[k].map((v) => v.replace(/frame-ancestors([^;]*\s)\*(?=\s|;|$)/i, 'frame-ancestors$1* app:'));
+    cb({ responseHeaders: rh });
+  });
   registerProtocol();
   createWindow();
 });
