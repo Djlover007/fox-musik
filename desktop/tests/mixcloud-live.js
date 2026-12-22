@@ -12,7 +12,7 @@ const { _electron } = require('playwright');
   try {
     await w.waitForSelector('.nb[data-n="lib"]', { timeout: 20000 }); await w.waitForTimeout(2500);
     await w.click('.nb[data-n="lib"]'); await w.click('[data-tab="mixcloud"]');
-    for (const l of ['hot', 'popular', 'new']) { await w.click('[data-act="mclist"][data-l="' + l + '"]'); await w.waitForTimeout(5000); console.log('  Liste ' + l + ': ' + await w.locator('[data-k="top"][data-act="mcplay"]').count() + ' Mixe'); }
+    for (const l of ['House', 'Techno', 'Chillout']) { await w.click('[data-act="mclist"][data-l="' + l + '"]'); await w.waitForTimeout(5000); console.log('  Liste ' + l + ': ' + await w.locator('[data-k="top"][data-act="mcplay"]').count() + ' Mixe'); }
     await w.fill('#mcq', 'deep house'); await w.press('#mcq', 'Enter'); await w.waitForTimeout(5000);
     console.log('  Suche: ' + (await main()).replace(/\n+/g, ' | ').slice(0, 300));
     let good = false;

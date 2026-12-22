@@ -3746,7 +3746,7 @@ function podcastsHTML(){
    Mixcloud gibt keine Tonspuren heraus. Der Player läuft als eigener Rahmen unten in der App und muss sichtbar bleiben.
    Gesteuert wird er per Nachricht, dafür muss kein fremder Code in die App geladen werden. */
 var MC_API='https://api.mixcloud.com', MC_W='https://player-widget.mixcloud.com';
-var mc=null, mcQ='', mcKind='cloudcast', mcList='hot', mcC={}, mcLists={}, mcN=0;
+var mc=null, mcQ='', mcKind='cloudcast', mcList='House', mcC={}, mcLists={}, mcN=0;
 var MC_GEN=['House','Techno','Deep House','Trance','Drum & Bass','Hip-Hop','Chillout','Ambient','Jazz','Soul','Disco','Reggae','80s'];
 function mcItem(c){
   var u=c.user||{}, p=c.pictures||{};if(!c.key||!c.name)return null;
@@ -3791,13 +3791,12 @@ function mixcloudHTML(){
   function chip(act,l,label,on){return '<button class="pill'+(on?' pri':'')+'" data-act="'+act+'" data-l="'+l+'">'+label+'</button>';}
   var h='<form class="nwsearch" data-form="mcs"><input id="mcq" type="search" placeholder="Mix, DJ oder Mixcloud-Link …" value="'+esc(mcQ)+'" autocomplete="off" enterkeyhint="search"><button class="btn" type="submit">'+ic('search')+'Suchen</button></form>';
   if(mcQ)return h+'<div class="mcchips">'+chip('mckind','cloudcast','Mixe',mcKind==='cloudcast')+chip('mckind','user','DJs',mcKind==='user')+'<button class="pill" data-act="mcclear">Zurücksetzen</button></div>'+mcResult(mcSUrl(mcQ,mcKind),'q',mcKind==='user');
-  h+='<div class="mcchips">'+MC_GEN.map(function(g){return '<button class="pill" data-act="mcfind" data-q="'+esc(g)+'">'+esc(g)+'</button>';}).join('')+'</div>';
   if(state.mcRec.length)h+='<div class="sec"><h3>Zuletzt gehört</h3></div>'+mcRows('rec',state.mcRec.slice(0,4));
   var nw=mcNews();if(nw.length)h+='<div class="sec"><h3>Neu von deinen DJs</h3></div>'+mcRows('new',nw);
   if(state.mcFav.length)h+='<div class="sec"><h3>Gemerkte Mixe</h3></div>'+mcRows('fav',state.mcFav.slice());
   if(state.mcUsers.length)h+='<div class="sec"><h3>Deine DJs</h3></div>'+mcUserRows(state.mcUsers);
-  h+='<div class="sec"><h3>Entdecken</h3></div><div class="mcchips" style="padding-top:0">'+chip('mclist','hot','Angesagt',mcList==='hot')+chip('mclist','popular','Beliebt',mcList==='popular')+chip('mclist','new','Neu',mcList==='new')+'</div>';
-  return h+mcResult(MC_API+(mcList==='hot'?'/popular/hot/':mcList==='new'?'/new/':'/popular/')+'?limit=30','top');
+  h+='<div class="sec"><h3>Entdecken</h3></div><div class="mcchips" id="mcGen" style="padding-top:0">'+MC_GEN.map(function(g){return chip('mclist',esc(g),esc(g),mcList===g);}).join('')+'</div>';
+  return h+mcResult(mcSUrl(mcList,'cloudcast'),'top');
 }
 function mcCasts(u){return MC_API+'/'+encodeURIComponent(u)+'/cloudcasts/?limit=30';}
 function mcNews(){
@@ -5305,8 +5304,7 @@ document.addEventListener('click',function(e){
     case 'rdplayfav':{listIds=state.radioFav.map(rdSong);startQueue(listIds,parseInt(el.dataset.i,10)||0);break;}
     case 'rdclear':rdQ='';renderMain();break;
     case 'mcplay':mcPlay((mcLists[el.dataset.k]||[])[+el.dataset.i],el.dataset.k,+el.dataset.i);break;
-    case 'mcfind':mcFind(el.dataset.q);break;
-    case 'mclist':mcQ='';mcList=el.dataset.l;renderMain();break;
+    case 'mclist':{var gx=$('#mcGen'), gl=gx?gx.scrollLeft:0;mcList=el.dataset.l;renderMain();gx=$('#mcGen');if(gx)gx.scrollLeft=gl;break;}
     case 'mckind':mcKind=el.dataset.l;renderMain();break;
     case 'mcclear':mcQ='';renderMain();break;
     case 'mcmore':mcMore(el.dataset.u);break;
